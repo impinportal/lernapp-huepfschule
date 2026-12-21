@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Flugzeug</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="saetze.js"></script>
+<script src="spiel.js"></script>
+<script>
+(function () {
+'use strict';
+const S = Spiel, $ = S.$;
+/* Flugzeug: Arme ausstrecken wie Fluegel, schraeg halten = lenken. Hoehe haelt das Flugzeug selbst. */
+const COLORS = {
+  rot: { c: '#ff4d4d', t: 'rote' }, blau: { c: '#3f8cff', t: 'blaue' },
+  gruen: { c: '#35c759', t: 'gr\u00fcne' }, gelb: { c: '#ffd02e', t: 'gelbe' }
+};
+const TOTAL = 16, SINGLE = 4, COLOR_UNTIL = 9; // erst nur fliegen, dann Farben, dann Zahlen vergleichen
+const GAP = 88, FIRST = 192, FINISH = FIRST + (TOTAL - 1) * GAP + 92, SIDE = 4, RING = 2.5, MAXX = 6.2, PLANE_Z = 8;
+const rint = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+S.clips('f-');
+// heller Himmel: dunkle Anzeigen statt durchsichtiger
+const st0 = document.createElement('style'); st0.textContent = '#hud .pill{background:rgba(20,50,74,.78)}';
+S.ui({
+  title: 'Flugzeug',
+  desc: 'Streck die Arme aus wie Fl&uuml;gel! Linker Arm runter: nach links. Rechter Arm runter: nach rechts.<br>Flieg immer durch das richtige Tor.',
+  keysHint: 'Tasten \u2190 \u2192',
+  onStart: () => {
+    S.say('Hallo! Streck die Arme aus wie Fl\u00fcgel, dann fliegen wir los!', ['f-hallo']);
+    $('title').style.display = 'none';
+  }
+});
+
+document.head.appendChild(st0);
+
+const g = { dist: 0, x: 0, vx: 0, y: 4, steer: 0, speed: 0, next: 0, ok: 0, bad: 0, t: 0, low: 0, hintT: 0, told: false, flash: 0, trail: [], landed: 0, finSaid: false };
+
+/* ---------- Strecke: Tore und Wolken ---------- */
+const stations = [];
+(function build() {
+  const names = Object.keys(COLORS); let lastX = 0;
+  for (let i = 0; i < TOTAL; i++) {
+    const st = { z: FIRST + i * GAP, y: 3.4 + Math.random() * 2.6, gates: [], done: false, asked: false };
+    if (i < SINGLE) {
+      let x; do { x = rint(-4, 4); } while (Math.abs(x) < 3 || (lastX && Math.abs(x - lastX) < 1)); lastX = x;
+      st.gates.push({ x, col: '#ffb02e', yes: true });
+      st.text = 'Flieg durch das Tor!'; st.key = 'f-tor';
+    } else {
+      const left = Math.random() < 0.5; let a, b;
+      if (i < COLOR_UNTIL) {
+        const n = names[rint(0, 3)]; let o; do { o = names[rint(0, 3)]; } while (o === n);
+        a = { col: COLORS[n].c }; b = { col: COLORS[o].c };
+        st.text = 'Flieg durch das ' + COLORS[n].t + ' Tor!'; st.key = 'f-' + n;
+      } else {
+        const max = i < 13 ? 10 : 20, big = Math.random() < 0.5;
+        const p = rint(1, max); let q; do { q = rint(1, max); } while (q === p);
+        const hi = Math.max(p, q), lo = Math.min(p, q);
+        a = { col: '#ffffff', num: big ? hi : lo }; b = { col: '#ffffff', num: big ? lo : hi };
+        st.text = big ? 'Flieg durch die gr\u00f6\u00dfere Zahl!' : 'Flieg durch die kleinere Zahl!'; st.key = big ? 'f-groesser' : 'f-kleiner';
+      }
+      a.yes = true; b.yes = false; a.x = left ? -SIDE : SIDE; b.x = -a.x;
+      st.gates.push(a, b);
+    }
+    stations.push(st);
+  }
+})();
+// Test: ?ab=9 startet beim 10. Tor
+const SKIP = Math.min(TOTAL - 1, parseInt(new URLSearchParams(location.search).get('ab'), 10) || 0);
+g.next = SKIP; g.dist = SKIP * GAP;
+const clouds = []; for (let i = 0; i < 26; i++) clouds.push({ x: (Math.random() - 0.5) * 90, y: 7 + Math.random() * 14, z: Math.random() * 220, s: 2 + Math.random() * 3 });
+const trees = []; for (let i = 0; i < 60; i++) trees.push({ x: (Math.random() < 0.5 ? -1 : 1) * (9 + Math.random() * 45), z: Math.random() * 160, s: 1.2 + Math.random() * 1.6, k: i % 5 === 0 });
+
+/* ---------- Lenken: Neigung der ausgestreckten Arme ---------- */
+// Rueckgabe -1 (links) .. +1 (rechts) oder null, wenn die Arme nicht ausgestreckt sind
+function wings() {
+  const p = S.input.pts, b = S.body(p), l = p[15], r = p[16];
+  if (!b || !l || !r) return null;
+  const shoulder = Math.abs(p[11][0] - p[12][0]) || 0.01;
+  if (Math.abs(l[0] - r[0]) < shoulder * 2.1) return null;
+  const tilt = (r[1] - l[1]) / (1.25 * b.t); // linker Arm tiefer = negativ = links
+  const a = Math.abs(tilt);
+  return a < 0.14 ? 0 : Math.max(-1, Math.min(1, (a - 0.14) * 1.35 * (tilt < 0 ? -1 : 1)));
+}
+function step(dt, now) {
+  g.t += dt; g.flash = Math.max(0, g.flash - dt * 2);
+  const active = S.started && !S.ended && S.ready();
+  const target = active ? 13 : 0;
+  g.speed += (target - g.speed) * Math.min(1, dt * 1.5);
+  let w = 0;
+  if (active) {
+    if (S.keysMode) w = S.keys.ArrowLeft ? -1 : S.keys.ArrowRight ? 1 : 0;
+    else {
+      w = wings();
+      g.low = w === null ? g.low + dt : 0;
+      if (w === null) w = 0;
+    }
+  }
+  g.steer += (w - g.steer) * Math.min(1, dt * 6);
+  g.vx = g.steer * 6.5;
+  g.x = Math.max(-MAXX, Math.min(MAXX, g.x + g.vx * dt * (g.speed / 13)));
+  const prev = g.dist; g.dist += g.speed * dt;
+  const st = stations[g.next];
+  g.y += ((st ? st.y : g.landed ? 1.1 : 4) - g.y) * Math.min(1, dt * 0.9);
+  if (!active) return;
+  // Hinweis nur, wenn er vor der naechsten Ansage bzw. dem Tor noch ganz gesagt werden kann
+  const room = st && st.z - g.dist - PLANE_Z > (st.asked ? 32 : 110);
+  if (room && g.low > 2.5 && now - g.hintT > 9000 && !S.voiceBusy()) { g.hintT = now; S.say('Streck die Arme weit aus!', ['f-arme']); }
+  if (!g.told && g.dist > SKIP * GAP + 4 && !S.voiceBusy()) { g.told = true; S.say('Linker Arm runter: nach links. Rechter Arm runter: nach rechts.', ['f-lenken']); }
+  if (st) {
+    const d = st.z - g.dist - PLANE_Z;
+    if (!st.asked && d < 76 && (!S.voiceBusy() || d < 45)) { st.asked = true; S.say(st.text, [st.key], true); }
+    if (prev + PLANE_Z < st.z && g.dist + PLANE_Z >= st.z) pass(st);
+  } else if (!g.landed) {
+    // Zieleinlauf: grosser Bogen nach dem letzten Tor
+    const d = FINISH - g.dist - PLANE_Z;
+    if (!g.finSaid && !S.voiceBusy()) { g.finSaid = true; S.say('Da vorne ist das Ziel! Flieg durch den gro\u00dfen Bogen!', ['f-ziel']); }
+    if (d <= 0) {
+      g.landed = 0.01; g.flash = 0.6; S.sfx.fanfare();
+      for (let i = 0; i < 5; i++) S.burst(S.W * (0.15 + i * 0.175), S.H * (0.3 + 0.12 * (i % 2)), ['#ffd84a', '#ff6b6b', '#5ab0ff', '#6ddc8b', '#ffffff'], 45, 0.8);
+    }
+  } else {
+    g.landed += dt;
+    if (g.landed > 3 && !S.voiceBusy()) {
+      S.sfx.fanfare(); S.say('Gelandet! Das war ein toller Flug!', ['f-ende']);
+      S.finish('Gelandet!', 'Richtige Tore: <b>' + g.ok + '</b> von ' + (TOTAL - SKIP));
+    }
+  }
+}
+function pass(st) {
+  st.done = true; g.next++;
+  const hit = st.gates.filter(q => Math.abs(q.x - g.x) < RING * 0.95)[0], p = planePx();
+  st.hit = hit;
+  if (hit && hit.yes) {
+    g.ok++; S.sfx.good(); g.flash = 0.35;
+    S.burst(p.x, p.y, ['#ffd84a', '#ffffff', hit.col], 60, 0.9);
+    const v = g.ok % 3; S.say(['Super geflogen!', 'Mitten durch!', 'Toll gelenkt!'][v], ['f-ja' + (v + 1)], true);
+  } else {
+    g.bad++; S.sfx.bad();
+    if (hit) S.say('Fast! Das andere Tor war richtig.', ['f-falsch'], true);
+    else if (g.low > 1.5) { g.hintT = performance.now(); S.say('Streck die Arme weit aus!', ['f-arme'], true); }
+    else S.say('Daneben! Beim n\u00e4chsten Tor klappt es.', ['f-daneben'], true);
+  }
+  S.score('Tore ' + g.ok + ' von ' + (g.next - SKIP));
+}
+
+/* ---------- Zeichnen (einfache Perspektive, laeuft auch auf alten Fernsehern) ---------- */
+const cam = () => ({ x: g.x * 0.72, y: g.y + 1.9 });
+const horizon = () => S.H * 0.46;
+function proj(x, y, z) { const c = cam(), f = S.H * 0.95 / z; return { x: S.W / 2 + (x - c.x) * f, y: horizon() - (y - c.y) * f, k: f }; }
+function planePx() { return proj(g.x, g.y, PLANE_Z); }
+function ground(c, W, H) {
+  const h = horizon(), cy = cam().y;
+  const gr = c.createLinearGradient(0, h, 0, H); gr.addColorStop(0, '#a8d98a'); gr.addColorStop(1, '#4e9f45'); c.fillStyle = gr; c.fillRect(0, h, W, H - h);
+  // Felderstreifen quer, laufen auf den Spieler zu
+  c.fillStyle = 'rgba(255,255,255,.10)';
+  const off = g.dist % 24;
+  for (let z = 168 - off; z > 1; z -= 24) {
+    const y1 = h + cy * S.H * 0.95 / (z + 12), y2 = h + cy * S.H * 0.95 / Math.max(z, 1.5);
+    c.fillRect(0, y1, W, Math.min(H, y2) - y1);
+  }
+  // Fluss in der Mitte als Wegweiser
+  c.fillStyle = '#6cc3ee'; c.beginPath();
+  const a = proj(-3, 0, 200), b = proj(3, 0, 200), d = proj(5, 0, 4), e = proj(-5, 0, 4);
+  c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.lineTo(d.x, d.y); c.lineTo(e.x, e.y); c.closePath(); c.fill();
+}
+function drawTree(c, t) {
+  const z = ((t.z - g.dist) % 160 + 160) % 160 + 3, p = proj(t.x, 0, z), s = t.s * p.k;
+  if (p.x < -s * 2 || p.x > S.W + s * 2) return;
+  if (t.k) { // Haus
+    c.fillStyle = '#fff3dc'; c.fillRect(p.x - s, p.y - s * 1.1, s * 2, s * 1.1);
+    c.fillStyle = '#d8553f'; c.beginPath(); c.moveTo(p.x - s * 1.25, p.y - s * 1.05); c.lineTo(p.x, p.y - s * 2); c.lineTo(p.x + s * 1.25, p.y - s * 1.05); c.fill();
+  } else {
+    c.fillStyle = '#7a5634'; c.fillRect(p.x - s * 0.12, p.y - s * 0.7, s * 0.24, s * 0.7);
+    c.fillStyle = '#2f8a3f'; c.beginPath(); c.arc(p.x, p.y - s * 1.2, s * 0.75, 0, 7); c.fill();
+  }
+}
+function drawGate(c, st, q) {
+  const z = st.z - g.dist; if (z < 2.5 || z > 190) return;
+  const p = proj(q.x, st.y, z), r = RING * p.k, foot = proj(q.x, 0, z), wid = Math.max(2, r * 0.17);
+  c.globalAlpha = Math.min(1, (190 - z) / 40) * (z < PLANE_Z ? 0.45 : 1);
+  c.strokeStyle = '#7b8aa8'; c.lineWidth = wid * 0.5; c.beginPath(); c.moveTo(p.x, p.y + r); c.lineTo(p.x, foot.y); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fill();
+  c.strokeStyle = '#14324a'; c.lineWidth = wid * 1.5; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.stroke();
+  c.strokeStyle = q.num ? '#ffb02e' : q.col; c.lineWidth = wid; c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.stroke();
+  if (q.num) { // Zahl auf einer Scheibe ueber dem Tor
+    const ry = p.y - r * 1.45, rr = r * 0.62;
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(p.x, ry, rr, 0, 7); c.fill();
+    c.strokeStyle = '#14324a'; c.lineWidth = Math.max(1, rr * 0.1); c.stroke();
+    S.text(String(q.num), p.x, ry + rr * 0.06, rr * 1.25, '#14324a');
+  }
+  c.globalAlpha = 1;
+}
+// Zielbogen ueber die ganze Breite, mit Schachbrett und Schild
+function drawFinish(c) {
+  const z = FINISH - g.dist; if (z < 2.5 || z > 190) return;
+  const X = 8.2, T = 9.6, a = proj(-X, 0, z), b = proj(X, 0, z), k = a.k, top = proj(0, T, z).y, w = 0.9 * k, bh = 1.9 * k, n = 18, q = (b.x - a.x + w) / n;
+  c.globalAlpha = Math.min(1, (190 - z) / 40);
+  for (let i = 0; i < n; i++) for (let r = 0; r < 2; r++) { c.fillStyle = (i + r) % 2 ? '#14324a' : '#fff'; c.fillRect(a.x - w / 2 + i * q, a.y - (r ? 0 : 0.35 * k), q + 1, 0.35 * k + 1); }
+  [a.x, b.x].forEach(x => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#fff' : '#e8453c'; const h = (a.y - top) / 8; c.fillRect(x - w / 2, top + i * h, w, h + 1); } });
+  c.fillStyle = '#e8453c'; c.fillRect(a.x - w / 2, top - bh, b.x - a.x + w, bh);
+  for (let i = 0; i < n; i++) { c.fillStyle = i % 2 ? '#14324a' : '#fff'; c.fillRect(a.x - w / 2 + i * q, top - bh - 0.45 * k, q + 1, 0.45 * k); c.fillRect(a.x - w / 2 + i * q, top, q + 1, 0.45 * k); }
+  S.text('ZIEL', S.W / 2 + (a.x + b.x - S.W) / 2, top - bh / 2 + bh * 0.05, bh * 0.95, '#fff');
+  c.globalAlpha = 1;
+}
+function miniPlane(c, x, y, s) {
+  c.save(); c.translate(x, y); c.strokeStyle = '#14324a'; c.lineWidth = s * 0.14; c.lineJoin = 'round';
+  c.fillStyle = '#ffd84a'; c.beginPath(); c.moveTo(s * 0.25, 0); c.lineTo(-s * 0.35, -s * 0.95); c.lineTo(-s * 0.6, -s * 0.95); c.lineTo(-s * 0.25, 0); c.lineTo(-s * 0.6, s * 0.95); c.lineTo(-s * 0.35, s * 0.95); c.closePath(); c.stroke(); c.fill();
+  c.fillStyle = '#e8453c'; c.beginPath(); c.moveTo(s * 1.1, 0); c.quadraticCurveTo(s * 0.8, -s * 0.32, -s * 0.8, -s * 0.18); c.lineTo(-s * 1.15, -s * 0.5); c.lineTo(-s * 1.05, 0); c.lineTo(-s * 1.15, s * 0.5); c.lineTo(-s * 0.8, s * 0.18); c.quadraticCurveTo(s * 0.8, s * 0.32, s * 1.1, 0); c.stroke(); c.fill();
+  c.restore();
+}
+function drawPlane(c) {
+  const p = planePx(), s = S.H * 0.115;
+  const shadow = proj(g.x, 0, PLANE_Z); c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.save(); c.translate(shadow.x, Math.min(S.H * 0.97, shadow.y)); c.scale(1, 0.16); c.arc(0, 0, s * 1.2, 0, 7); c.restore(); c.fill();
+  c.save(); c.translate(p.x, p.y + Math.sin(g.t * 2.2) * s * 0.06); c.rotate(g.steer * 0.55);
+  // Tragflaechen
+  c.fillStyle = '#e8453c'; S.rrect(-s * 1.95, -s * 0.06, s * 3.9, s * 0.24, s * 0.12); c.fill();
+  c.fillStyle = '#ffd84a'; c.fillRect(-s * 1.6, -s * 0.06, s * 0.3, s * 0.24); c.fillRect(s * 1.3, -s * 0.06, s * 0.3, s * 0.24);
+  // Rumpf von hinten
+  const b = c.createLinearGradient(-s * 0.5, -s * 0.5, s * 0.5, s * 0.5); b.addColorStop(0, '#ff7a6b'); b.addColorStop(1, '#c22f2a');
+  c.fillStyle = b; c.beginPath(); c.arc(0, 0, s * 0.5, 0, 7); c.fill();
+  // Pilotin/Pilot mit Helm
+  c.fillStyle = '#7a4a2a'; c.beginPath(); c.arc(0, -s * 0.52, s * 0.27, 0, 7); c.fill();
+  c.strokeStyle = '#ffd84a'; c.lineWidth = s * 0.07; c.beginPath(); c.moveTo(-s * 0.26, -s * 0.5); c.lineTo(s * 0.26, -s * 0.5); c.stroke();
+  // Leitwerk
+  c.fillStyle = '#ffd84a'; S.rrect(-s * 0.75, s * 0.02, s * 1.5, s * 0.14, s * 0.07); c.fill();
+  c.fillStyle = '#e8453c'; c.beginPath(); c.moveTo(-s * 0.08, s * 0.1); c.lineTo(0, -s * 0.48); c.lineTo(s * 0.08, s * 0.1); c.fill();
+  c.restore();
+}
+function draw(dt) {
+  const c = S.ctx, W = S.W, H = S.H, h = horizon();
+  const sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#3fa2ea'); sky.addColorStop(1, '#d3f0ff'); c.fillStyle = sky; c.fillRect(0, 0, W, h + 1);
+  const sx = W * 0.82 - g.x * 4, halo = c.createRadialGradient(sx, H * 0.14, H * 0.04, sx, H * 0.14, H * 0.2); halo.addColorStop(0, 'rgba(255,244,190,.85)'); halo.addColorStop(1, 'rgba(255,244,190,0)');
+  c.fillStyle = halo; c.fillRect(sx - H * 0.2, 0, H * 0.4, H * 0.34); c.fillStyle = '#ffe36b'; c.beginPath(); c.arc(sx, H * 0.14, H * 0.05, 0, 7); c.fill();
+  c.fillStyle = '#8fc59a'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(W * (i / 8) - g.x * 6, h + H * 0.05, H * (0.1 + 0.03 * (i % 3)), 0, 7); c.fill(); }
+  ground(c, W, H);
+  for (const q of clouds) {
+    const z = ((q.z - g.dist * 0.6) % 220 + 220) % 220 + 14, p = proj(q.x, q.y + 4, z), s = q.s * p.k;
+    c.globalAlpha = Math.min(0.9, (234 - z) / 60); c.fillStyle = '#fff';
+    c.beginPath(); c.arc(p.x, p.y, s, 0, 7); c.arc(p.x + s, p.y + s * 0.25, s * 0.75, 0, 7); c.arc(p.x - s, p.y + s * 0.25, s * 0.7, 0, 7); c.fill();
+  }
+  c.globalAlpha = 1;
+  trees.forEach(t => drawTree(c, t));
+  const fin = FINISH - g.dist >= PLANE_Z; if (fin) drawFinish(c);
+  for (let i = Math.min(stations.length - 1, g.next + 2); i >= Math.max(0, g.next - 1); i--) if (stations[i].z - g.dist >= PLANE_Z) stations[i].gates.forEach(q => drawGate(c, stations[i], q));
+  drawPlane(c); if (!fin) drawFinish(c);
+  for (let i = g.next - 1; i >= Math.max(0, g.next - 1); i--) if (stations[i].z - g.dist < PLANE_Z) stations[i].gates.forEach(q => drawGate(c, stations[i], q));
+  S.drawParts(dt);
+  if (g.flash > 0) { c.globalAlpha = g.flash * 0.5; c.fillStyle = '#fff6c0'; c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+  // Aufgabe oben in der Mitte
+  const st = stations[g.next];
+  const z0 = SKIP * GAP, len = FINISH - PLANE_Z - z0;
+  S.progress(stations.slice(SKIP).map(s => ({ at: (s.z - PLANE_Z - z0) / len, s: !s.done ? 0 : s.hit && s.hit.yes ? 1 : -1 })), (g.dist - z0) / len, miniPlane);
+  if (S.started && !S.ended && st && st.asked) S.text(st.text, W / 2, H * 0.205, H * 0.055, '#ffffff', 'center', '#14324a');
+}
+S.loop(step, draw);
+})();
+</script>
+</body>
+</html>

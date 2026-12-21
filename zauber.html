@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zauberstab-Schreiben</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="clips.js"></script>
+<script src="saetze.js"></script>
+<script src="spiel.js"></script>
+<script>
+(function () {
+'use strict';
+const S = Spiel;
+/* Buchstaben als Striche im Feld 0..1 (Schreibrichtung wie in der Schule) */
+const arc = (cx, cy, rx, ry, a0, a1, n) => { const p = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]); } return p; };
+const LETTERS = [
+  { l: 'L', w: 'Lampe', s: [[[0.25, 0], [0.25, 1], [0.8, 1]]] },
+  { l: 'I', w: 'Igel', s: [[[0.5, 0], [0.5, 1]]] },
+  { l: 'T', w: 'Tiger', s: [[[0.1, 0], [0.9, 0]], [[0.5, 0], [0.5, 1]]] },
+  { l: 'H', w: 'Hut', s: [[[0.2, 0], [0.2, 1]], [[0.8, 0], [0.8, 1]], [[0.2, 0.5], [0.8, 0.5]]] },
+  { l: 'O', w: 'Ohr', s: [arc(0.5, 0.5, 0.38, 0.5, -Math.PI / 2, -Math.PI / 2 - Math.PI * 2, 24)] },
+  { l: 'E', w: 'Esel', s: [[[0.75, 0], [0.25, 0], [0.25, 1], [0.75, 1]], [[0.25, 0.5], [0.65, 0.5]]] },
+  { l: 'U', w: 'Uhr', s: [[[0.2, 0]].concat(arc(0.5, 0.62, 0.3, 0.38, Math.PI, 0, 14)).concat([[0.8, 0]])] },
+  { l: 'A', w: 'Apfel', s: [[[0.1, 1], [0.5, 0], [0.9, 1]], [[0.28, 0.6], [0.72, 0.6]]] },
+  { l: 'M', w: 'Mond', s: [[[0.12, 1], [0.12, 0], [0.5, 0.6], [0.88, 0], [0.88, 1]]] },
+  { l: 'F', w: 'Fisch', s: [[[0.75, 0], [0.25, 0], [0.25, 1]], [[0.25, 0.5], [0.65, 0.5]]] },
+  { l: 'N', w: 'Nase', s: [[[0.2, 1], [0.2, 0], [0.8, 1], [0.8, 0]]] },
+  { l: 'W', w: 'Wolke', s: [[[0.05, 0], [0.28, 1], [0.5, 0.35], [0.72, 1], [0.95, 0]]] },
+  { l: 'S', w: 'Sonne', s: [arc(0.5, 0.26, 0.3, 0.26, -0.15, -Math.PI * 1.5, 12).concat(arc(0.5, 0.74, 0.3, 0.26, -Math.PI / 2, Math.PI * 0.9, 12))] },
+  { l: 'K', w: 'Kuh', s: [[[0.22, 0], [0.22, 1]], [[0.8, 0], [0.24, 0.55], [0.8, 1]]] },
+  { l: 'V', w: 'Vogel', s: [[[0.1, 0], [0.5, 1], [0.9, 0]]] },
+  { l: 'Z', w: 'Zug', s: [[[0.15, 0], [0.85, 0], [0.15, 1], [0.85, 1]]] }
+];
+const PER_GAME = 8;
+// Striche in gleichmäßige Wegpunkte zerlegen
+function sample(stroke) {
+  const out = [stroke[0]];
+  for (let i = 1; i < stroke.length; i++) {
+    const a = stroke[i - 1], b = stroke[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(d / 0.085));
+    for (let k = 1; k <= n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n]);
+  }
+  return out;
+}
+S.clips('b-', lola(LETTERS.map(L => 'sound:' + L.l.toLowerCase())));
+S.ui({
+  title: 'Zauberstab-Schreiben',
+  desc: 'Deine Hand ist ein Zauberstab! Fahre den Buchstaben in der Luft nach &ndash; immer dem leuchtenden Stern hinterher.',
+  keysHint: 'Maus = Zauberstab',
+  onStart: () => { S.say('Hallo! Nimm deinen Zauberstab und schreib den Buchstaben in die Luft.', ['b-hallo']); g.pause = 2.5; }
+});
+
+const order = LETTERS.slice().sort(() => Math.random() - 0.5);
+const g = { idx: -1, cur: null, pause: 2, t: 0, done: 0, wand: { x: 0.5, y: 0.5 }, trail: [], twinkle: [], celebrate: 0, idle: 0 };
+for (let i = 0; i < 120; i++) g.twinkle.push({ x: Math.random(), y: Math.random(), p: Math.random() * 6, r: Math.random() * 2 + 0.5 });
+function nextLetter() {
+  g.idx++;
+  if (g.idx >= PER_GAME) { S.sfx.fanfare(); S.say('Du bist ein echter Schreib-Zauberer!', ['b-ende']); S.finish('Zauberhaft!', 'Du hast <b>' + PER_GAME + '</b> Buchstaben geschrieben.'); return; }
+  const L = order[g.idx % order.length];
+  g.cur = { L, strokes: L.s.map(sample), si: 0, pi: 0 };
+  g.idle = 0;
+  S.say('Schreib ein ' + L.l + ' \u2013 wie ' + L.w + '!', ['b-schreib-' + L.l.toLowerCase(), '_', 'sound:' + L.l.toLowerCase()], true);
+}
+// Buchstabenfeld auf dem Bildschirm
+function box() { const s = S.H * 0.6; return { x: S.W / 2 - s * 0.42, y: S.H * 0.22, w: s * 0.84, h: s }; }
+const toPx = p => { const b = box(); return { x: b.x + p[0] * b.w, y: b.y + p[1] * b.h }; };
+// Zauberstab = die höhere (aktivere) Hand
+function wandHand() {
+  const a = S.hands[0], b = S.hands[1];
+  if (S.keysMode) return b;
+  if (a.ok && b.ok) return a.y < b.y ? a : b;
+  return a.ok ? a : b.ok ? b : null;
+}
+function step(dt) {
+  g.t += dt;
+  const h = wandHand();
+  if (h) { const px = S.W * (0.1 + 0.8 * h.x), py = S.H * (0.05 + 0.9 * h.y); g.wand.x += (px - g.wand.x) * Math.min(1, dt * 14); g.wand.y += (py - g.wand.y) * Math.min(1, dt * 14); }
+  g.trail.push({ x: g.wand.x, y: g.wand.y, life: 1 });
+  for (const t of g.trail) t.life -= dt * 2.5; while (g.trail.length && g.trail[0].life <= 0) g.trail.shift();
+  if (Math.random() < 0.6) S.parts.push({ x: g.wand.x, y: g.wand.y, vx: (Math.random() - 0.5) * S.H * 0.15, vy: (Math.random() - 0.5) * S.H * 0.15, life: 0.6, col: ['#ffd84a', '#ff9be0', '#9fe8ff'][Math.floor(Math.random() * 3)], r: 0.5 });
+  g.celebrate = Math.max(0, g.celebrate - dt);
+  if (!S.started || S.ended || !S.ready()) return;
+  if (!g.cur) { g.pause -= dt; if (g.pause <= 0 && !S.voiceBusy()) nextLetter(); return; }
+  const c = g.cur;
+  if (c.finished) { c.finished -= dt; if (c.finished <= 0) { g.cur = null; g.pause = 0.6; } return; }
+  const st = c.strokes[c.si], tol = S.H * 0.075;
+  // nächsten Wegpunkt (oder einen der beiden danach) treffen
+  let hit = false;
+  for (let k = 0; k < 3 && c.pi + k < st.length; k++) {
+    const p = toPx(st[c.pi + k]);
+    if (Math.hypot(p.x - g.wand.x, p.y - g.wand.y) < tol) { c.pi += k + 1; hit = true; S.sfx.tick(72 + (c.pi % 8) * 2); break; }
+  }
+  g.idle = hit ? 0 : g.idle + dt;
+  if (g.idle > 9) { g.idle = 0; S.say('Fahr zum leuchtenden Stern!', ['b-stern']); }
+  if (c.pi >= st.length) {
+    c.si++; c.pi = 0;
+    if (c.si >= c.strokes.length) {
+      c.finished = 2.2; g.done++; g.celebrate = 1.5; S.sfx.fanfare();
+      const b = box(); S.burst(b.x + b.w / 2, b.y + b.h / 2, ['#ffd84a', '#ff9be0', '#9fe8ff', '#7fe08a', '#ffffff'], 90, 0.9);
+      S.say(c.L.l + ' wie ' + c.L.w + '! ' + 'Zauberhaft!', ['b-fertig-' + c.L.l.toLowerCase()], true);
+      S.score('Buchstaben: ' + g.done);
+    }
+  }
+}
+function draw(dt) {
+  const x = S.ctx, W = S.W, H = S.H;
+  const bg = x.createRadialGradient(W / 2, H * 0.55, H * 0.1, W / 2, H * 0.55, W * 0.7); bg.addColorStop(0, '#3a1f6e'); bg.addColorStop(1, '#0b0828'); x.fillStyle = bg; x.fillRect(0, 0, W, H);
+  for (const s of g.twinkle) { x.globalAlpha = 0.3 + 0.7 * Math.abs(Math.sin(g.t * 1.5 + s.p)); x.fillStyle = '#fff'; x.fillRect(s.x * W, s.y * H, s.r, s.r); }
+  x.globalAlpha = 1;
+  // Zauberbuch als Unterlage
+  const b = box();
+  x.fillStyle = 'rgba(255,255,255,0.06)'; S.rrect(b.x - H * 0.08, b.y - H * 0.06, b.w + H * 0.16, b.h + H * 0.12, H * 0.05); x.fill();
+  x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 2; x.stroke();
+  const c = g.cur;
+  if (c) {
+    // Zielwort
+    S.text(c.L.l + ' wie ' + c.L.w, W / 2, H * 0.11, H * 0.06, '#ffd84a', 'center', '#0b0828');
+    c.strokes.forEach((st, si) => {
+      // Strich als dicke, blasse Spur
+      x.lineCap = 'round'; x.lineJoin = 'round';
+      x.strokeStyle = 'rgba(255,255,255,0.13)'; x.lineWidth = H * 0.07;
+      x.beginPath(); st.forEach((p, i) => { const q = toPx(p); i ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y); }); x.stroke();
+      // geschaffter Teil leuchtet golden
+      const doneTo = si < c.si ? st.length : si === c.si ? c.pi : 0;
+      if (doneTo > 1) {
+        x.strokeStyle = '#ffd84a'; x.lineWidth = H * 0.045; x.shadowColor = '#ffd84a'; x.shadowBlur = 20;
+        x.beginPath(); for (let i = 0; i < doneTo; i++) { const q = toPx(st[i]); i ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y); } x.stroke(); x.shadowBlur = 0;
+      }
+      // Punkte, Startnummer
+      if (si >= c.si) for (let i = (si === c.si ? c.pi : 0); i < st.length; i++) { const q = toPx(st[i]); x.fillStyle = 'rgba(255,255,255,0.55)'; x.beginPath(); x.arc(q.x, q.y, H * 0.008, 0, 7); x.fill(); }
+      const s0 = toPx(st[0]);
+      if (si >= c.si) { x.fillStyle = si === c.si ? '#ff9be0' : 'rgba(255,255,255,0.35)'; x.beginPath(); x.arc(s0.x - H * 0.045, s0.y - H * 0.045, H * 0.025, 0, 7); x.fill(); S.text(String(si + 1), s0.x - H * 0.045, s0.y - H * 0.043, H * 0.032, '#0b0828'); }
+    });
+    // Ziel-Stern und Richtungspfeil
+    if (!c.finished && c.si < c.strokes.length) {
+      const st = c.strokes[c.si], t = toPx(st[Math.min(c.pi, st.length - 1)]);
+      const pulse = 1 + 0.15 * Math.sin(g.t * 8);
+      S.glow(t.x, t.y, H * 0.08, 'rgba(255,216,74,0.9)', 0.7);
+      x.fillStyle = '#ffd84a'; S.star(t.x, t.y, H * 0.035 * pulse, H * 0.016 * pulse, g.t); x.fill();
+      if (c.pi + 1 < st.length) {
+        const n = toPx(st[Math.min(st.length - 1, c.pi + 2)]), a = Math.atan2(n.y - t.y, n.x - t.x);
+        x.save(); x.translate(t.x + Math.cos(a) * H * 0.06, t.y + Math.sin(a) * H * 0.06); x.rotate(a);
+        x.fillStyle = 'rgba(255,255,255,0.8)'; x.beginPath(); x.moveTo(H * 0.025, 0); x.lineTo(-H * 0.012, -H * 0.018); x.lineTo(-H * 0.012, H * 0.018); x.fill(); x.restore();
+      }
+    }
+    if (c.finished) S.text(c.L.l, W / 2, b.y + b.h / 2, H * 0.5 * (1 + 0.05 * Math.sin(g.t * 10)), 'rgba(255,216,74,0.25)');
+  }
+  // Leuchtspur und Zauberstab
+  for (let i = 1; i < g.trail.length; i++) { const a = g.trail[i - 1], t = g.trail[i]; x.strokeStyle = 'rgba(159,232,255,' + (t.life * 0.6) + ')'; x.lineWidth = H * 0.012 * t.life; x.beginPath(); x.moveTo(a.x, a.y); x.lineTo(t.x, t.y); x.stroke(); }
+  S.drawParts(dt);
+  if (S.started) {
+    const w = g.wand;
+    x.save(); x.translate(w.x, w.y); x.rotate(0.6);
+    x.fillStyle = '#5a3a1e'; S.rrect(-H * 0.008, 0, H * 0.016, H * 0.12, H * 0.006); x.fill();
+    x.fillStyle = '#ffd84a'; S.rrect(-H * 0.009, H * 0.085, H * 0.018, H * 0.012, H * 0.004); x.fill();
+    x.restore();
+    S.glow(w.x, w.y, H * 0.05, 'rgba(255,255,255,0.9)', 0.8);
+    x.fillStyle = '#fff'; S.star(w.x, w.y, H * 0.022, H * 0.01, -g.t * 2); x.fill();
+  }
+  if (g.celebrate > 0) { x.globalAlpha = g.celebrate * 0.15; x.fillStyle = '#ffd84a'; x.fillRect(0, 0, W, H); x.globalAlpha = 1; }
+}
+S.score('Buchstaben: 0');
+S.loop(step, draw);
+})();
+</script>
+</body>
+</html>

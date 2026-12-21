@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hüpfschule – Prototyp</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="menue/stil.css">
+</head>
+<body>
+
+<div id="err" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:99;background:#ef5b4c;color:#fff;padding:10px 16px;font:16px sans-serif"></div>
+<script>
+window.onerror = function (m, src) { if ((src && src.indexOf('peerjs') >= 0) || m === 'Script error.') return true; var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = 'Fehler: ' + m + ' – dieser Browser ist evtl. zu alt. Probiere die Seite auf Laptop oder Handy.'; };
+setTimeout(function () { if (!window.huepfReady) window.onerror('Spiel-Skript nicht gestartet'); }, 6000);
+</script>
+<!-- Startbildschirm -->
+<section id="start" class="screen">
+  <div class="box">
+    <h1>Hüpfschule</h1>
+    <p>Prototyp: Das Handy filmt dich, der Fernseher zeigt das Spiel. Springe über Kisten und ducke dich unter Ästen durch.</p>
+    <div class="row">
+      <button id="bTv">Ich bin der Fernseher</button>
+      <button id="bPhone" class="alt">Ich bin die Handy-Kamera</button>
+    </div>
+    <div class="row"><button id="bSolo" class="alt">Solo-Test: Kamera und Spiel auf diesem Gerät</button></div>
+    <div class="row"><button id="bRide" class="alt">Neu: 3D-Ausritt am Reiterhof (Fernseher)</button></div>
+    <ol class="small">
+      <li>Öffne diese Seite auf dem Fernseher oder auf dem Laptop am Fernseher und wähle „Fernseher“.</li>
+      <li>Scanne den QR-Code mit dem Handy und erlaube die Kamera.</li>
+      <li>Stelle das Handy 2–3 m vor dich, so dass du von Kopf bis Fuß im Bild bist. Steh kurz still, bis „Bereit“ erscheint.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- Spielemenü für den Fernseher -->
+<section id="hub" class="screen">
+ <div id="stage">
+  <div id="heroBg"></div><div id="heroBg2"></div><div id="heroFade"></div><div id="heroFade2"></div>
+  <div id="topbar"><div id="brand"><i></i>H&uuml;pfschule</div><div id="conn2">Handy nicht verbunden</div></div>
+  <div id="heroCard" class="glass">
+    <div id="heroKicker">Bewegungsspiel</div>
+    <div id="heroTitle">3D-Ausritt</div>
+    <div id="heroDesc">Reite durch das Tor mit dem richtigen Wort, spring &uuml;ber Baumst&auml;mme und duck dich unter &Auml;sten.</div>
+    <div id="heroSkills"></div>
+    <div id="heroHint">OK dr&uuml;cken zum Starten</div>
+  </div>
+  <div id="shelfTitle">Spiele</div>
+  <button class="tile glass" id="tRide" data-img="bilder/ausritt.jpg" data-skills="Lesen|Reaktion|Koordination" data-kicker="Lesen &middot; Bewegungsspiel" data-title="3D-Ausritt" data-desc="Reite durch das Tor mit dem richtigen Wort, spring &uuml;ber Baumst&auml;mme und duck dich unter &Auml;sten."><span class="art"><img src="bilder/ausritt-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">3D-Ausritt<small>Lesen &middot; Reaktion &middot; Koordination</small></span></button>
+  <button class="tile glass" id="tMath" data-img="bilder/zahlen.jpg" data-skills="Rechnen|Reaktion|Links und rechts" data-kicker="Rechnen &middot; Bewegungsspiel" data-title="Sternenf&auml;nger" data-desc="Fang mit deiner Rakete die Sternschnuppe mit der richtigen Zahl &ndash; vier Planeten bis zum Ziel, mit Zahlen bis 10 oder bis 20."><span class="art"><img src="bilder/zahlen-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">Sternenf&auml;nger<small>Rechnen &middot; Reaktion &middot; Links und rechts</small></span></button>
+  <button class="tile glass" id="tGoal" data-kicker="Lesen &middot; Arme &amp; H&auml;nde" data-title="W&ouml;rter-Torwart" data-desc="Halte mit den H&auml;nden nur die B&auml;lle mit den richtigen W&ouml;rtern &ndash; zum Beispiel alle Tiere. Die anderen l&auml;sst du durch."><span class="art"><svg viewBox="0 0 380 200" preserveAspectRatio="xMidYMid slice"><rect width="380" height="200" fill="#1a2a6a"/><rect y="120" width="380" height="80" fill="#2f8a3c"/><rect y="150" width="380" height="20" fill="#38a047"/><path d="M80 130 V40 H300 V130" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round"/><g stroke="rgba(255,255,255,.3)" stroke-width="2"><path d="M110 40V130M140 40V130M170 40V130M200 40V130M230 40V130M260 40V130M80 70H300M80 100H300"/></g><circle cx="230" cy="80" r="26" fill="#fff"/><circle cx="230" cy="80" r="8" fill="#14324a"/><circle cx="216" cy="66" r="5" fill="#14324a"/><circle cx="246" cy="70" r="5" fill="#14324a"/><circle cx="240" cy="96" r="5" fill="#14324a"/><rect x="196" y="110" width="68" height="22" rx="8" fill="#ffd84a"/><text x="230" y="126" font-size="15" font-weight="800" text-anchor="middle" fill="#14324a" font-family="Arial">Hund</text><g transform="translate(130 70)"><rect x="-20" y="-14" width="40" height="36" rx="12" fill="#5ab0ff" stroke="#14324a" stroke-width="3"/><ellipse cx="-12" cy="-22" rx="5" ry="12" fill="#5ab0ff" stroke="#14324a" stroke-width="3"/><ellipse cx="0" cy="-24" rx="5" ry="12" fill="#5ab0ff" stroke="#14324a" stroke-width="3"/><ellipse cx="12" cy="-22" rx="5" ry="12" fill="#5ab0ff" stroke="#14324a" stroke-width="3"/></g></svg><span class="shine"></span></span><span class="lab">W&ouml;rter-Torwart<small>Lesen</small></span></button>
+  <button class="tile glass" id="tMagic" data-kicker="Schreiben &middot; Arme &amp; H&auml;nde" data-title="Zauberstab" data-desc="Deine Hand wird zum Zauberstab: Fahre gro&szlig;e Buchstaben in der Luft nach, immer dem leuchtenden Stern hinterher."><span class="art"><svg viewBox="0 0 380 200" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="zg" cx=".5" cy=".55" r=".7"><stop offset="0" stop-color="#3a1f6e"/><stop offset="1" stop-color="#0b0828"/></radialGradient></defs><rect width="380" height="200" fill="url(#zg)"/><circle cx="40" cy="30" r="2" fill="#fff"/><circle cx="330" cy="40" r="2" fill="#fff"/><circle cx="300" cy="160" r="1.5" fill="#fff"/><circle cx="70" cy="150" r="1.5" fill="#fff"/><path d="M140 170 L190 40 L240 170" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><path d="M140 170 L190 40 L215 105" fill="none" stroke="#ffd84a" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><g transform="translate(222 112) rotate(35)"><rect x="-4" y="0" width="8" height="70" rx="3" fill="#5a3a1e"/></g><path d="M222 96 l5 10 11 2 -8 8 2 11 -10 -5 -10 5 2 -11 -8 -8 11 -2Z" fill="#fff"/><circle cx="250" cy="90" r="3" fill="#9fe8ff"/><circle cx="205" cy="125" r="3" fill="#ff9be0"/><circle cx="238" cy="132" r="2.5" fill="#ffd84a"/></svg><span class="shine"></span></span><span class="lab">Zauberstab<small>Schreiben</small></span></button>
+  <button class="tile glass" id="tPlane" data-img="bilder/flugzeug.jpg" data-skills="Farben|Zahlen vergleichen|K&ouml;rperspannung" data-kicker="Farben &amp; Zahlen &middot; Arme" data-title="Flugzeug" data-desc="Streck die Arme aus wie Fl&uuml;gel und flieg durch die richtigen Tore bis ins Ziel. Linker Arm runter: Linkskurve, rechter Arm runter: Rechtskurve."><span class="art"><img src="bilder/flugzeug-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">Flugzeug<small>Farben &middot; Zahlen vergleichen &middot; K&ouml;rperspannung</small></span></button>
+  <button class="tile glass" id="tRobo" data-img="bilder/roboter.jpg" data-skills="K&ouml;rperwahrnehmung|Links und rechts|Zuh&ouml;ren" data-kicker="Links &amp; rechts &middot; Ganzer K&ouml;rper" data-title="Roboter-Spiegel" data-desc="Robo macht Bewegungen vor, du machst sie nach &ndash; immer schneller. So lernst du links und rechts."><span class="art"><img src="bilder/roboter-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">Roboter-Spiegel<small>K&ouml;rperwahrnehmung &middot; Links und rechts &middot; Zuh&ouml;ren</small></span></button>
+  <button class="tile glass" id="tLamp" data-img="bilder/lampen.jpg" data-skills="Reaktion|K&ouml;rperwahrnehmung|Ausdauer" data-kicker="Reaktion &middot; Ganzer K&ouml;rper" data-title="Blitzlampen" data-desc="Rund um dich leuchten Lampen auf. Tipp sie so schnell an, wie du kannst &ndash; wie viele schaffst du in 30 Sekunden?"><span class="art"><img src="bilder/lampen-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">Blitzlampen<small>Reaktion &middot; K&ouml;rperwahrnehmung &middot; Ausdauer</small></span></button>
+  <button class="tile glass" id="tBlock" data-img="bilder/kloetze.jpg" data-skills="Raumvorstellung|Planen|Koordination" data-kicker="Raumvorstellung &middot; Ganzer K&ouml;rper" data-title="Kl&ouml;tzchen-Turm" data-desc="Lehn dich zur Seite und heb die Arme: So schiebst und drehst du die fallenden Kl&ouml;tzchen. Mit jeder vollen Reihe w&auml;chst dein Turm &ndash; bei 10 Reihen weht die Fahne!"><span class="art"><img src="bilder/kloetze-klein.jpg" alt=""><span class="shine"></span></span><span class="lab">Kl&ouml;tzchen-Turm<small>Raumvorstellung &middot; Planen &middot; Koordination</small></span></button>
+  <div id="hubPair" class="glass"><div id="hubQr"></div><div id="hubText"><div id="hubTitle">Handy-Kamera verbinden</div><div id="hubInfo">QR-Code mit dem Handy scannen oder Code eingeben</div><div id="hubCode">&middot;&middot;&middot;&middot;</div></div></div>
+  <div id="gestHint">Mit dem Handy steuern: zur Seite lehnen = Spiel ausw&auml;hlen &middot; beide Arme hoch halten = starten</div>
+  <button id="hubPhone">Dieses Ger&auml;t ist die Handy-Kamera</button>
+ </div>
+ <iframe id="gameFrame" allow="autoplay"></iframe>
+ <div id="gest"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="rgba(0,0,0,.35)" stroke="rgba(255,255,255,.3)" stroke-width="8"/><circle id="gestArc" cx="50" cy="50" r="42" fill="none" stroke="#7fe08a" stroke-width="8" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="264" transform="rotate(-90 50 50)"/><path d="M35 62 L35 40 M65 62 L65 40 M28 47 L35 38 L42 47 M58 47 L65 38 L72 47" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span id="gestText">Arme oben halten &hellip;</span></div>
+</section>
+
+<!-- Fernseher / Spiel -->
+<section id="tv" class="screen">
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <span class="pill">⭐ <span id="sScore">0</span></span>
+    <span class="pill">Treffer: <span id="sHits">0</span></span>
+    <span class="grow"></span>
+    <span class="pill" id="sConn">Nicht verbunden</span>
+    <span class="pill" id="sLat">Latenz: –</span>
+  </div>
+  <canvas id="mini" width="180" height="220"></canvas>
+  <div id="banner"></div>
+  <div id="tvBtns"><button id="bPause" class="alt">Pause</button><button id="bQr" class="alt">QR-Code</button><button id="bDebug" class="alt">Debug</button></div>
+  <div id="pair"><div class="card">
+    <h1 style="font-size:34px">Handy koppeln</h1>
+    <div id="qr"></div>
+    <div class="small">oder Code auf der Handy-Seite eingeben</div>
+    <div id="code">····</div>
+    <p class="small" id="pairInfo">Verbinde mit dem Kopplungs-Server …</p>
+    <button id="bKeys" class="alt">Ohne Handy testen (Tastatur: ↑ springen, ↓ ducken)</button>
+  </div></div>
+</section>
+
+<!-- Handy / Kamera -->
+<section id="phone" class="screen">
+  <div class="wrap">
+    <div id="pStatus">Starte …</div>
+    <div id="joinBox"><input id="joinCode" maxlength="4" placeholder="CODE" autocomplete="off"><button id="bJoin">Verbinden</button></div>
+    <button id="bScan" style="width:100%;margin-bottom:10px">QR-Code am Fernseher scannen</button>
+    <div id="view" class="mirror"><video id="vid" playsinline muted></video><canvas id="over"></canvas><div id="state">Kamera startet …</div></div>
+    <div id="flags"><span id="fLeft">LINKS</span><span id="fJump">SPRUNG</span><span id="fDuck">DUCKEN</span><span id="fRight">RECHTS</span><span id="fArms">ARME</span></div>
+    <div class="bar">
+      <button id="bCam" class="alt">Kamera wechseln</button>
+      <button id="bCal" class="alt">Neu kalibrieren</button>
+      <button id="bFlip" class="alt">Links/Rechts tauschen</button>
+    </div>
+    <label for="rJump">Sprung-Empfindlichkeit: <b id="vJump"></b></label>
+    <input type="range" id="rJump" min="0.06" max="0.40" step="0.01" value="0.16">
+    <label for="rDuck">Ducken-Empfindlichkeit: <b id="vDuck"></b></label>
+    <input type="range" id="rDuck" min="0.10" max="0.60" step="0.01" value="0.28">
+    <p class="small" id="pInfo">Kleiner Wert = empfindlicher.</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.1.0/paho-mqtt-min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+<script src="menue/verbindung.js"></script>
+<script src="menue/erkennung.js"></script>
+<script src="menue/handy.js"></script>
+<script src="menue/laeufer.js"></script>
+<script src="menue/menue.js"></script>
+</body>
+</html>

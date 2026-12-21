@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ausritt am Reiterhof – Prototyp</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ausritt/stil.css">
+</head>
+<body>
+<div id="load">Reiterhof wird aufgebaut …</div>
+<canvas id="c"></canvas>
+<div id="hud">
+  <button id="bBack" class="alt">&#8592; Spiele</button>
+  <span class="pill">Richtig <span id="nRight">0</span> &middot; Falsch <span id="nWrong">0</span></span>
+  <span class="pill" id="speed">Trab</span>
+  <span class="grow"></span>
+  <span class="pill" id="conn">Nicht verbunden</span>
+  <button id="bQual" class="alt">Grafik</button>
+</div>
+<div id="task"></div>
+<div id="banner"></div>
+<div id="bubble"></div>
+<canvas id="mini" width="120" height="150"></canvas>
+<div id="legend">Zur Seite lehnen = Weg wählen<br>Springen = über Baumstämme<br>Ducken = unter Ästen durch<br>Arme hoch = Galopp an/aus</div>
+<div id="start"><div class="card">
+  <h1>Ausritt am Reiterhof</h1>
+  <div id="qr"></div>
+  <div id="scanHint" style="font-size:15px">Mit der Handy-Kamera scannen oder Code eingeben</div>
+  <div id="code">····</div>
+  <div id="pairInfo" style="font-size:15px">Verbinde …</div>
+  <div class="row"><button id="bGo">Los geht's</button><button id="bKeys" class="alt">Mit Tastatur / Fernbedienung</button></div>
+</div></div>
+<div id="finish" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;align-items:center;justify-content:center;background:#14324acc"><div style="background:#fff;border-radius:28px;padding:26px 40px;text-align:center"><h1 style="margin:0;font-size:44px">Ausritt geschafft!</h1><p id="finText" style="font-size:28px;margin:10px 0 16px"></p><div style="display:flex;gap:10px;justify-content:center"><button id="bAgain">Nochmal reiten</button><button id="bFinBack" class="alt">Zurück zu den Spielen</button></div></div></div>
+<div id="err"></div>
+<script>
+window.onerror = function (m, src) { if ((src && src.indexOf('peerjs') >= 0) || m === 'Script error.') return true; var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = 'Fehler: ' + m; };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.1.0/paho-mqtt-min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+<script src="saetze.js"></script>
+<script src="ausritt/szene.js"></script>
+<script src="ausritt/tempo.js"></script>
+<script src="ausritt/pferd.js"></script>
+<script src="ausritt/aufgaben.js"></script>
+<script src="ausritt/ton.js"></script>
+<script src="ausritt/eingabe.js"></script>
+<script src="kopplung.js"></script>
+<script src="ausritt/logik.js"></script>
+</body>
+</html>

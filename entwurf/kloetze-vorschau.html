@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#14324a;--sun:#ffcf3f}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;font-family:"Baloo 2",sans-serif;color:var(--ink)}
+body{background:radial-gradient(circle at 20% 15%,#8fd3ff 0,#5aa8f0 35%,#4b6fd8 70%,#3b4fae 100%)}
+#bg{position:absolute;left:0;top:0}
+.pill{position:absolute;background:#fffffff0;border-radius:999px;padding:6px 20px;font-weight:800;font-size:24px}
+.btn{position:absolute;background:#fff;border-radius:14px;padding:6px 16px;font-weight:800;font-size:20px;box-shadow:inset 0 0 0 2px var(--ink)}
+.card{position:absolute;background:#ffffffe8;border-radius:28px;box-shadow:0 8px 0 #0002;padding:18px 24px}
+.card h3{margin:0 0 6px;font-size:28px;line-height:1}
+#board{position:absolute;left:700px;top:118px;width:520px;height:900px;border-radius:30px;background:linear-gradient(#1d3b63ee,#14324aee);box-shadow:0 0 0 8px #fff,0 0 0 14px var(--sun),0 18px 40px #0005}
+#bubble{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:#fff;border-radius:24px;padding:12px 28px;font-size:30px;font-weight:700;box-shadow:0 6px 0 #0002;white-space:nowrap}
+#bubble b{color:#b5552a}
+.g{display:flex;align-items:center;margin-top:10px}
+.g svg{flex:none;margin-right:14px;background:#e9f4ff;border-radius:18px}
+.g div{font-size:24px;font-weight:800;line-height:1.1}.g small{display:block;font-size:18px;font-weight:600;opacity:.75}
+.bar{height:26px;border-radius:13px;background:#dbe7f3;overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;width:60%;border-radius:13px;background:linear-gradient(90deg,#5fe08a,#ffcf3f)}
+.big{font-size:54px;font-weight:800;line-height:1}
+</style></head><body>
+<canvas id="bg" width="1920" height="1080"></canvas>
+<span class="btn" style="left:24px;top:20px">&#8592; Spiele</span>
+<span class="pill" style="left:170px;top:18px">Klötzchen-Turm</span>
+<span class="pill" style="right:24px;top:18px">Handy verbunden</span>
+
+<div class="card" style="left:200px;top:150px;width:380px;height:520px;box-sizing:border-box">
+  <h3>Dein Turm</h3>
+  <canvas id="tower" width="332" height="420"></canvas>
+  <div style="position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:20px;font-weight:800">6 von 10 Reihen &middot; noch 4 bis zur Fahne!</div>
+</div>
+<div class="card" style="left:200px;top:700px;width:380px;text-align:center;padding-top:12px;padding-bottom:12px;box-sizing:border-box;height:285px">
+  <h3 style="text-align:left">Das sieht das Handy</h3>
+  <svg id="mini" width="160" height="184" viewBox="0 0 200 230"></svg>
+  <div style="font-size:22px;font-weight:800;color:#2c9a55">&#10003; Lenkrad nach rechts</div>
+</div>
+
+<div id="board"><canvas id="cv" width="520" height="900"></canvas></div>
+
+<div class="card" style="left:1340px;top:150px;width:380px">
+  <h3>Als Nächstes</h3><canvas id="next" width="380" height="150"></canvas>
+</div>
+<div class="card" style="left:1340px;top:385px;width:380px">
+  <h3>So steuerst du</h3>
+  <div class="g"><svg width="96" height="96" viewBox="0 0 100 100" id="i1"></svg><div>Arm hoch<small>Stein wandert zur Seite</small></div></div>
+  <div class="g"><svg width="96" height="96" viewBox="0 0 100 100" id="i2"></svg><div>Lenkrad drehen<small>Stein dreht sich</small></div></div>
+  <div class="g"><svg width="96" height="96" viewBox="0 0 100 100" id="i3"></svg><div>In die Hocke<small>Stein fällt schneller</small></div></div>
+</div>
+
+<div id="bubble"><b>Lola:</b> Super, eine ganze Reihe! Noch vier!</div>
+
+<script>
+// Hintergrund: weiche, schwebende Spielklötze
+const bg=document.getElementById('bg').getContext('2d');
+const COL={A:'#ff7a6b',B:'#5fd6a4',C:'#ffcf3f',D:'#6db8ff',E:'#b38cff',F:'#ff9f43',G:'#ff6fb5'};
+let sd=5;const r=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+for(let i=0;i<26;i++){const x=r()*1920,y=r()*1080,s=30+r()*60,c=Object.values(COL)[i%7];bg.save();bg.translate(x,y);bg.rotate(r()*1.2-.6);bg.globalAlpha=.18;bg.fillStyle=c;rr(bg,-s/2,-s/2,s,s,s*.22);bg.fill();bg.restore();}
+// Boden-Hügel
+bg.globalAlpha=1;bg.fillStyle='#6cc06a';bg.beginPath();bg.moveTo(0,1080);bg.bezierCurveTo(500,930,1300,1010,1920,920);bg.lineTo(1920,1080);bg.fill();
+bg.fillStyle='#57ad57';bg.beginPath();bg.moveTo(0,1080);bg.bezierCurveTo(600,990,1200,1060,1920,1000);bg.lineTo(1920,1080);bg.fill();
+function rr(c,x,y,w,h,q){c.beginPath();c.moveTo(x+q,y);c.arcTo(x+w,y,x+w,y+h,q);c.arcTo(x+w,y+h,x,y+h,q);c.arcTo(x,y+h,x,y,q);c.arcTo(x,y,x+w,y,q);c.closePath();}
+function shade(h,f){const n=parseInt(h.slice(1),16);let R=n>>16,G=n>>8&255,B=n&255;const m=v=>Math.max(0,Math.min(255,Math.round(f>0?v+(255-v)*f:v*(1+f))));return 'rgb('+m(R)+','+m(G)+','+m(B)+')';}
+function block(c,x,y,s,col,face){
+  const g=c.createLinearGradient(x,y,x,y+s);g.addColorStop(0,shade(col,.25));g.addColorStop(1,shade(col,-.18));
+  c.fillStyle=shade(col,-.35);rr(c,x+3,y+5,s-6,s-6,s*.2);c.fill();
+  c.fillStyle=g;rr(c,x+3,y+2,s-6,s-7,s*.2);c.fill();
+  c.fillStyle='#ffffff66';rr(c,x+s*.18,y+s*.12,s*.4,s*.14,s*.07);c.fill();
+  if(face){c.fillStyle='#14324a';c.beginPath();c.arc(x+s*.36,y+s*.48,s*.07,0,7);c.arc(x+s*.64,y+s*.48,s*.07,0,7);c.fill();c.strokeStyle='#14324a';c.lineWidth=3;c.beginPath();c.arc(x+s/2,y+s*.6,s*.13,.2,Math.PI-.2);c.stroke();}
+}
+// Spielfeld 8 x 14
+const cv=document.getElementById('cv').getContext('2d'),S=60,OX=20,OY=30;
+for(let y=0;y<14;y++)for(let x=0;x<8;x++){cv.fillStyle=(x+y)%2?'#ffffff0d':'#ffffff07';cv.fillRect(OX+x*S,OY+y*S,S,S);}
+const rows={13:'AABBC.DD',12:'ABBCCDD.',11:'EEEEEEEE',10:'F..G.GHH'.replace(/H/g,'A'),9:'...G....'};
+for(const y in rows)[...rows[y]].forEach((k,x)=>{if(k!=='.')block(cv,OX+x*S,OY+y*S,S,COL[k]);});
+// volle Reihe leuchtet
+cv.save();cv.globalCompositeOperation='lighter';const gl=cv.createLinearGradient(0,OY+11*S,0,OY+12*S);gl.addColorStop(0,'#ffffff00');gl.addColorStop(.5,'#fff6c8aa');gl.addColorStop(1,'#ffffff00');cv.fillStyle=gl;cv.fillRect(OX-10,OY+11*S-14,8*S+20,S+28);cv.restore();
+function star(c,x,y,s,col){c.fillStyle=col;c.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?s*.42:s;c.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}c.fill();}
+[[60,8,'#fff6a0',14],[150,-4,'#ffffff',10],[300,10,'#ffcf3f',16],[420,-6,'#ffffff',11],[485,14,'#fff6a0',9],[230,62,'#ffffff',8]].forEach(p=>star(cv,OX+p[0],OY+11*S+p[1]+(p[1]>40?0:-8),p[3],p[2]));
+// Landeschatten
+[[7,3],[8,2],[8,3],[8,4]].forEach(p=>{cv.strokeStyle='#ffffffaa';cv.lineWidth=3;cv.setLineDash([8,6]);rr(cv,OX+p[1]*S+5,OY+p[0]*S+5,S-10,S-10,10);cv.stroke();cv.fillStyle='#ffffff14';cv.fill();});
+cv.setLineDash([]);
+// fallender Stein (mit Gesicht) + Dreh-Pfeil
+const fall=[[3,3],[4,2],[4,3],[4,4]];fall.forEach((p,i)=>block(cv,OX+p[1]*S,OY+p[0]*S,S,COL.G,i===2));
+cv.strokeStyle='#ffcf3f';cv.lineWidth=7;cv.lineCap='round';const cx=OX+3.5*S,cy=OY+4*S;cv.beginPath();cv.arc(cx,cy,S*1.95,-2.35,-1.0);cv.stroke();
+const ea=-1.0,ex=cx+Math.cos(ea)*S*1.95,ey=cy+Math.sin(ea)*S*1.95;cv.fillStyle='#ffcf3f';cv.beginPath();cv.moveTo(ex+16,ey+6);cv.lineTo(ex-12,ey-14);cv.lineTo(ex-6,ey+18);cv.fill();
+// Turm: waechst mit jeder vollen Reihe
+const tw=document.getElementById('tower').getContext('2d'),TS=34,TX=104,TY=400;
+tw.fillStyle='#6cc06a';rr(tw,40,TY-4,252,18,9);tw.fill();
+const pal=['A','B','C','D','E','F','G','A','B','C'];
+for(let i=0;i<10;i++){const y=TY-(i+1)*TS-4;for(let k=0;k<4;k++){const x=TX+k*TS+(i%2?TS*.25:0)-TS*.12;
+ if(i<6)block(tw,x,y,TS,COL[pal[(i*3+k)%10]],i===5&&k===1);else{tw.strokeStyle='#14324a44';tw.lineWidth=2;tw.setLineDash([5,4]);rr(tw,x+3,y+3,TS-6,TS-6,7);tw.stroke();tw.setLineDash([]);}}}
+// Fahne oben, Glitzer an der neuesten Reihe
+const fx=TX+2*TS+4,fy=TY-10*TS-4;tw.strokeStyle='#7a5634';tw.lineWidth=5;tw.beginPath();tw.moveTo(fx,fy);tw.lineTo(fx,fy-42);tw.stroke();
+tw.fillStyle='#ff5a6b';tw.beginPath();tw.moveTo(fx+2,fy-42);tw.lineTo(fx+40,fy-32);tw.lineTo(fx+2,fy-20);tw.fill();
+star(tw,fx+56,fy-38,10,'#ffcf3f');
+[[TX-22,TY-6*TS+6,11],[TX+4*TS+14,TY-6*TS-2,13],[TX+4*TS+26,TY-5*TS+12,8]].forEach(s=>star(tw,s[0],s[1],s[2],'#ffcf3f'));
+tw.fillStyle='#14324a';tw.font='bold 20px Arial';tw.textAlign='right';for(const n of [5,10])tw.fillText(n,TX-30,TY-n*TS+TS*.7);
+// Nächster Stein
+const nx=document.getElementById('next').getContext('2d');[[0,2],[1,0],[1,1],[1,2]].forEach(p=>block(nx,110+p[1]*54,22+p[0]*54,54,COL.D));
+// Strichmännchen
+function fig(id,pose,sc){const svg=document.getElementById(id);const P=pose,L=(a,b,w,c)=>`<line x1="${P[a][0]}" y1="${P[a][1]}" x2="${P[b][0]}" y2="${P[b][1]}" stroke="${c||'#14324a'}" stroke-width="${w}" stroke-linecap="round"/>`;
+ const w=sc||7;svg.innerHTML=`<circle cx="${P.h[0]}" cy="${P.h[1]}" r="${w*1.6}" fill="#14324a"/>`+L('n','p',w)+L('sl','sr',w)+L('sl','el',w)+L('el','wl',w)+L('sr','er',w)+L('er','wr',w)+L('p','kl',w)+L('kl','fl',w)+L('p','kr',w)+L('kr','fr',w)+(P.extra||'');}
+fig('i1',{h:[50,22],n:[50,32],p:[50,62],sl:[38,36],sr:[62,36],el:[30,50],wl:[32,64],er:[68,22],wr:[72,8],kl:[42,78],fl:[40,94],kr:[58,78],fr:[60,94],extra:'<path d="M80 40 l12 0 m-6 -6 l6 6 l-6 6" stroke="#2c9a55" stroke-width="5" fill="none" stroke-linecap="round"/>'},5);
+fig('i2',{h:[50,20],n:[50,30],p:[50,62],sl:[38,34],sr:[62,34],el:[36,48],wl:[36,40],er:[64,52],wr:[66,56],kl:[42,78],fl:[40,94],kr:[58,78],fr:[60,94],extra:'<circle cx="51" cy="48" r="17" stroke="#ff7a6b" stroke-width="4" fill="none"/><path d="M78 30 a26 26 0 0 1 6 24" stroke="#2c9a55" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M80 52 l5 6 l4 -7" stroke="#2c9a55" stroke-width="4" fill="none" stroke-linecap="round"/>'},5);
+fig('i3',{h:[50,40],n:[50,50],p:[50,72],sl:[38,54],sr:[62,54],el:[30,64],wl:[38,72],er:[70,64],wr:[62,72],kl:[34,80],fl:[40,94],kr:[66,80],fr:[60,94],extra:'<path d="M86 30 l0 22 m-6 -6 l6 6 l6 -6" stroke="#2c9a55" stroke-width="5" fill="none" stroke-linecap="round"/>'},5);
+fig('mini',{h:[100,36],n:[100,56],p:[100,138],sl:[72,64],sr:[128,64],el:[58,96],wl:[80,88],er:[142,104],wr:[122,118],kl:[84,178],fl:[80,214],kr:[116,178],fr:[120,214],extra:'<circle cx="101" cy="103" r="26" stroke="#ffcf3f" stroke-width="5" fill="none"/><line x1="80" y1="88" x2="122" y2="118" stroke="#ffcf3f" stroke-width="5" stroke-dasharray="7 6"/>'},9);
+document.getElementById('mini').querySelectorAll('line,circle').forEach(e=>{if(e.getAttribute('stroke')==='#14324a')e.setAttribute('stroke','#2c9a55');if(e.getAttribute('fill')==='#14324a')e.setAttribute('fill','#2c9a55');});
+</script></body></html>

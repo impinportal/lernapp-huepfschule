@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roboter-Spiegel</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="saetze.js"></script>
+<script src="spiel.js"></script>
+<script>
+(function () {
+'use strict';
+const S = Spiel;
+/* Posen: [linker Arm, rechter Arm] – aus Sicht des Kindes. up = hoch, side = zur Seite, down = unten, head = Hand auf den Kopf */
+const POSES = [
+  { a: ['up', 'up'], t: 'Beide Arme hoch!' },
+  { a: ['side', 'side'], t: 'Arme zur Seite \u2013 wie ein Flugzeug!' },
+  { a: ['up', 'down'], t: 'Linken Arm hoch!' },
+  { a: ['down', 'up'], t: 'Rechten Arm hoch!' },
+  { a: ['side', 'down'], t: 'Linken Arm zur Seite!' },
+  { a: ['down', 'side'], t: 'Rechten Arm zur Seite!' },
+  { a: ['up', 'side'], t: 'Links hoch, rechts zur Seite!' },
+  { a: ['side', 'up'], t: 'Links zur Seite, rechts hoch!' },
+  { a: ['head', 'head'], t: 'Beide H\u00e4nde auf den Kopf!' },
+  { a: ['down', 'down'], t: 'Arme runter!' }
+];
+const TOTAL = 15;
+S.clips('m-');
+S.ui({
+  title: 'Roboter-Spiegel',
+  desc: 'Robo macht eine Bewegung vor. Mach sie nach, so schnell du kannst! Robo ist dein Spiegel: <b>L</b> ist deine linke Hand.',
+  keysHint: 'Tasten Q/A/Y und P/L/M',
+  onStart: () => { S.say('Hallo, ich bin Robo, der Roboter! Mach mir alles nach.', ['m-hallo']); g.pause = 3; }
+});
+
+const g = { n: 0, pose: null, last: -1, timeLeft: 0, limit: 6, hold: 0, pause: 2, ok: 0, miss: 0, streak: 0, t: 0, dance: 0, arms: { L: [0, 0], R: [0, 0] }, kid: ['down', 'down'], sparks: 0, hist: [], pos: 0 };
+// Armzustand aus den Körperpunkten bestimmen
+function armState(p, sh, el, wr, b) {
+  const s = p[sh], w = p[wr]; if (!s || !w) return '?';
+  const dy = (w[1] - s[1]) / b.t, dx = Math.abs(w[0] - s[0]) / b.t, nose = p[0];
+  if (nose && dy < 0.1 && dy > -1.2 && Math.abs(w[0] - nose[0]) / b.t < 0.55 && w[1] < s[1]) return 'head';
+  if (dy < -0.55) return 'up';
+  if (dx > 0.6 && dy > -0.6 && dy < 0.5) return 'side';
+  return 'down';
+}
+function kidPose() {
+  if (S.keysMode) return g.kid;
+  const p = S.input.pts, b = S.body(p); if (!b) return ['?', '?'];
+  return [armState(p, 11, 13, 15, b), armState(p, 12, 14, 16, b)];
+}
+// Tastatur-Test: Q/A/Y = linker Arm hoch/Seite/unten, P/L/M = rechter Arm, K = Kopf
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'q') g.kid[0] = 'up'; if (k === 'a') g.kid[0] = 'side'; if (k === 'y' || k === 'z') g.kid[0] = 'down';
+  if (k === 'p') g.kid[1] = 'up'; if (k === 'l') g.kid[1] = 'side'; if (k === 'm') g.kid[1] = 'down';
+  if (k === 'k') g.kid = ['head', 'head'];
+});
+function newPose() {
+  let i; do { i = Math.floor(Math.random() * POSES.length); } while (i === g.last || (g.n === 0 && i === 9));
+  g.last = i; g.pose = POSES[i]; g.n++; g.hold = 0;
+  g.timeLeft = g.limit;
+  S.say(g.pose.t, ['m-pose' + i], true);
+}
+function step(dt) {
+  g.t += dt; g.dance = Math.max(0, g.dance - dt);
+  // Roboterarme weich zur Zielpose drehen
+  const ang = s => s === 'up' ? [-2.8, 0] : s === 'side' ? [-1.57, 0] : s === 'head' ? [-2.6, -1.9] : [-0.15, 0];
+  if (g.pose) {
+    const tL = ang(g.pose.a[0]), tR = ang(g.pose.a[1]);
+    for (let k = 0; k < 2; k++) { g.arms.L[k] += (tL[k] - g.arms.L[k]) * Math.min(1, dt * 8); g.arms.R[k] += (tR[k] - g.arms.R[k]) * Math.min(1, dt * 8); }
+  }
+  if (!S.started || S.ended || !S.ready()) return;
+  if (!g.pose) { g.pause -= dt; if (g.pause <= 0 && !S.voiceBusy()) { if (g.n >= TOTAL) finish(); else newPose(); } return; }
+  const kp = kidPose(), match = kp[0] === g.pose.a[0] && kp[1] === g.pose.a[1];
+  g.hold = match ? g.hold + dt : Math.max(0, g.hold - dt * 2);
+  g.timeLeft -= dt;
+  if (g.hold >= 0.6) {
+    g.ok++; g.hist.push(1); g.streak++; g.dance = 1.2; S.sfx.good();
+    S.burst(S.W * 0.36, S.H * 0.5, ['#7fe08a', '#ffd84a', '#5ab0ff', '#ff9be0'], 60, 0.8);
+    S.say(g.streak >= 3 ? g.streak + ' richtig hintereinander!' : ['Genau so!', 'Super gemacht!'][g.ok % 2], [g.streak >= 3 ? 'm-serie' + g.streak : 'm-gut' + (g.ok % 2 + 1)]);
+    g.limit = Math.max(2.6, g.limit - 0.25);
+    g.pose = null; g.pause = 1.2;
+  } else if (g.timeLeft <= 0) {
+    g.miss++; g.hist.push(-1); g.streak = 0; S.sfx.bad();
+    S.say('Zu langsam! Weiter geht\'s.', ['m-langsam']);
+    g.limit = Math.min(6, g.limit + 0.4);
+    g.pose = null; g.pause = 1.2;
+  }
+  S.score('Geschafft ' + g.ok + ' \u00b7 Verpasst ' + g.miss);
+}
+function finish() { S.sfx.fanfare(); S.say('Super! Du bist schneller als jeder Roboter!', ['m-ende']); S.finish('Robo ist begeistert!', 'Geschafft: <b>' + g.ok + '</b> von ' + TOTAL); }
+
+function drawArm(c, sx, sy, a1, a2, len, side, col, label) {
+  // a1: Schulterwinkel (0 = nach unten), a2: Ellbogen
+  c.save(); c.translate(sx, sy); c.rotate(-side * a1);
+  c.strokeStyle = col; c.lineWidth = len * 0.32; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len); c.stroke();
+  c.translate(0, len); c.rotate(-side * a2);
+  c.beginPath(); c.moveTo(0, 0); c.lineTo(0, len * 0.9); c.stroke();
+  c.fillStyle = '#ffd84a'; c.beginPath(); c.arc(0, len * 0.98, len * 0.26, 0, 7); c.fill();
+  c.translate(0, len * 0.98); c.rotate(side * (a1 + a2));
+  S.text(label, 0, 0, len * 0.32, '#14324a');
+  c.restore();
+}
+function drawRobot(cx, cy, s) {
+  const c = S.ctx, bounce = g.dance > 0 ? Math.abs(Math.sin(g.t * 14)) * s * 0.08 : Math.sin(g.t * 2) * s * 0.015;
+  cy -= bounce;
+  // Beine
+  c.fillStyle = '#8a97b8'; S.rrect(cx - s * 0.32, cy + s * 0.55, s * 0.2, s * 0.55, s * 0.08); c.fill(); S.rrect(cx + s * 0.12, cy + s * 0.55, s * 0.2, s * 0.55, s * 0.08); c.fill();
+  c.fillStyle = '#5a6a92'; S.rrect(cx - s * 0.4, cy + s * 1.05, s * 0.34, s * 0.14, s * 0.06); c.fill(); S.rrect(cx + s * 0.06, cy + s * 1.05, s * 0.34, s * 0.14, s * 0.06); c.fill();
+  // Arme (Spiegel: der linke Arm des Kindes ist auf dem Bildschirm links)
+  const len = s * 0.42;
+  drawArm(c, cx - s * 0.5, cy - s * 0.25, g.arms.L[0], g.arms.L[1], len, 1, '#5ab0ff', 'L');
+  drawArm(c, cx + s * 0.5, cy - s * 0.25, g.arms.R[0], g.arms.R[1], len, -1, '#ff8a3d', 'R');
+  // Körper
+  const bg = c.createLinearGradient(cx - s * 0.5, 0, cx + s * 0.5, 0); bg.addColorStop(0, '#c9d3ee'); bg.addColorStop(0.5, '#f4f7ff'); bg.addColorStop(1, '#aab6d8');
+  c.fillStyle = bg; S.rrect(cx - s * 0.5, cy - s * 0.4, s, s * 1.0, s * 0.18); c.fill();
+  c.fillStyle = '#14324a'; S.rrect(cx - s * 0.3, cy - s * 0.15, s * 0.6, s * 0.4, s * 0.08); c.fill();
+  for (let i = 0; i < 3; i++) { c.fillStyle = ['#ff6b6b', '#ffd84a', '#7fe08a'][i]; c.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(g.t * 3 + i)); c.beginPath(); c.arc(cx - s * 0.15 + i * s * 0.15, cy + s * 0.05, s * 0.05, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  // Kopf
+  c.fillStyle = bg; S.rrect(cx - s * 0.38, cy - s * 0.95, s * 0.76, s * 0.52, s * 0.16); c.fill();
+  c.strokeStyle = '#8a97b8'; c.lineWidth = s * 0.03; c.beginPath(); c.moveTo(cx, cy - s * 0.95); c.lineTo(cx, cy - s * 1.12); c.stroke();
+  c.fillStyle = g.dance > 0 ? '#ffd84a' : '#ff6b6b'; c.beginPath(); c.arc(cx, cy - s * 1.15, s * 0.06, 0, 7); c.fill();
+  c.fillStyle = '#14324a'; S.rrect(cx - s * 0.3, cy - s * 0.85, s * 0.6, s * 0.3, s * 0.12); c.fill();
+  const blink = Math.sin(g.t * 1.7) > 0.96 ? 0.15 : 1;
+  c.fillStyle = '#7fe8ff';
+  for (const ex of [-0.13, 0.13]) { c.beginPath(); c.ellipse(cx + ex * s, cy - s * 0.72, s * 0.065, s * 0.075 * blink, 0, 0, 7); c.fill(); }
+  c.strokeStyle = '#7fe8ff'; c.lineWidth = s * 0.025; c.beginPath(); c.arc(cx, cy - s * 0.66, s * 0.08, 0.3, Math.PI - 0.3); c.stroke();
+}
+function drawKid(x0, y0, w, h) {
+  // kleines Spiegelbild des Kindes (Kamera-Skelett)
+  const c = S.ctx, p = S.input.pts; if (S.keysMode || !p[11]) return;
+  const kp = kidPose(), ok = g.pose && kp[0] === g.pose.a[0] && kp[1] === g.pose.a[1];
+  c.fillStyle = 'rgba(255,255,255,0.08)'; S.rrect(x0, y0, w, h, h * 0.08); c.fill();
+  const P = i => p[i] ? [x0 + (1 - p[i][0]) * w, y0 + p[i][1] * h] : null;
+  const bones = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
+  c.lineWidth = h * 0.025; c.lineCap = 'round';
+  for (const bn of bones) {
+    const a = P(bn[0]), b = P(bn[1]); if (!a || !b) continue;
+    const armL = (bn[0] === 11 && bn[1] === 13) || bn[0] === 13, armR = (bn[0] === 12 && bn[1] === 14) || bn[0] === 14;
+    c.strokeStyle = armL ? (g.pose && kp[0] === g.pose.a[0] ? '#7fe08a' : '#5ab0ff') : armR ? (g.pose && kp[1] === g.pose.a[1] ? '#7fe08a' : '#ff8a3d') : 'rgba(255,255,255,0.7)';
+    c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+  }
+  const hd = P(0); if (hd) { c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.arc(hd[0], hd[1], h * 0.045, 0, 7); c.fill(); }
+  S.text(ok ? 'Passt!' : 'Du', x0 + w / 2, y0 + h + h * 0.06, h * 0.07, ok ? '#7fe08a' : 'rgba(255,255,255,0.8)');
+}
+function miniRobo(c, x, y, s) {
+  c.strokeStyle = '#14324a'; c.lineWidth = s * 0.14; c.beginPath(); c.moveTo(x, y - s * 0.8); c.lineTo(x, y - s * 1.2); c.stroke();
+  c.fillStyle = '#ff6b6b'; c.beginPath(); c.arc(x, y - s * 1.25, s * 0.2, 0, 7); c.fill();
+  c.fillStyle = '#eef2ff'; S.rrect(x - s, y - s * 0.8, s * 2, s * 1.6, s * 0.45); c.fill(); c.stroke();
+  c.fillStyle = '#14324a'; S.rrect(x - s * 0.75, y - s * 0.5, s * 1.5, s * 0.95, s * 0.3); c.fill();
+  c.fillStyle = '#7fe8ff'; c.beginPath(); c.arc(x - s * 0.32, y, s * 0.18, 0, 7); c.arc(x + s * 0.32, y, s * 0.18, 0, 7); c.fill();
+}
+function draw(dt) {
+  const c = S.ctx, W = S.W, H = S.H;
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#13204f'); bg.addColorStop(1, '#2a1650'); c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  // Bühne mit Lichtkegeln
+  for (let i = 0; i < 3; i++) {
+    const lx = W * (0.2 + i * 0.3) + Math.sin(g.t * 0.7 + i) * W * 0.05;
+    c.fillStyle = ['rgba(90,176,255,0.10)', 'rgba(255,155,224,0.10)', 'rgba(127,224,138,0.10)'][i];
+    c.beginPath(); c.moveTo(lx, 0); c.lineTo(lx - W * 0.12, H); c.lineTo(lx + W * 0.12, H); c.fill();
+  }
+  c.fillStyle = '#1c2a5e'; c.fillRect(0, H * 0.86, W, H * 0.14);
+  c.fillStyle = 'rgba(255,255,255,0.08)'; for (let x = 0; x < W; x += H * 0.08) c.fillRect(x, H * 0.86, H * 0.04, H * 0.14);
+  drawRobot(W * 0.36, H * 0.61, H * 0.27);
+  drawKid(W * 0.66, H * 0.32, H * 0.34, H * 0.46);
+  if (g.pose) {
+    const t = g.pose.t; c.font = '800 ' + Math.round(H * 0.058) + 'px "Baloo 2", Arial'; const tw = c.measureText(t).width + H * 0.08;
+    c.fillStyle = 'rgba(255,255,255,0.95)'; S.rrect(W / 2 - tw / 2, H * 0.155, tw, H * 0.085, H * 0.03); c.fill();
+    S.text(t, W / 2, H * 0.198, H * 0.058, '#14324a');
+    // Zeitbalken
+    const f = Math.max(0, g.timeLeft / g.limit), bw = W * 0.4;
+    c.fillStyle = 'rgba(255,255,255,0.2)'; S.rrect(W / 2 - bw / 2, H * 0.253, bw, H * 0.018, H * 0.009); c.fill();
+    c.fillStyle = f > 0.35 ? '#7fe08a' : '#ff8a5c'; S.rrect(W / 2 - bw / 2, H * 0.253, bw * f, H * 0.018, H * 0.009); c.fill();
+    // Halte-Ring
+    if (g.hold > 0) { c.strokeStyle = '#7fe08a'; c.lineWidth = H * 0.012; c.beginPath(); c.arc(W * 0.66 + H * 0.17, H * 0.55, H * 0.2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, g.hold / 0.6)); c.stroke(); }
+  }
+  // Fortschritt
+  const marks = []; for (let i = 0; i < TOTAL; i++) marks.push({ at: (i + 1) / TOTAL, s: g.hist[i] || 0 });
+  g.pos += (g.hist.length / TOTAL - g.pos) * Math.min(1, dt * 5);
+  S.progress(marks, g.pos, miniRobo);
+  S.drawParts(dt);
+}
+S.score('Geschafft 0 \u00b7 Verpasst 0');
+S.loop(step, draw);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Blitzlampen</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<script src="saetze.js"></script>
+<script src="spiel.js"></script>
+<script>
+(function () {
+'use strict';
+const S = Spiel, $ = S.$;
+/* Blitzlampen: rund um den Koerper leuchtet immer eine Lampe auf, 30 Sekunden lang so viele wie moeglich antippen.
+   Alle Masse in "Rumpflaengen" (Schulter bis Huefte), Nullpunkt = Mitte zwischen den Schultern, y nach unten. */
+const TIME = 30, HIT = 0.36, NEAR = 0.85, GIVE_UP = 4, KEY = 'huepfschule-lampen-rekord';
+const LAMPS = [[0, -1.35], [0.75, -1.2], [1.25, -0.72], [1.45, 0], [1.28, 0.7], [0.8, 1.2], [-0.8, 1.2], [-1.28, 0.7], [-1.45, 0], [-1.25, -0.72], [-0.75, -1.2]];
+const COLS = ['#ffd84a', '#5ab0ff', '#ff8a3d', '#6ddc8b', '#ff7ac0', '#b48cff'];
+S.clips('l-');
+let record = 0; try { record = parseInt(localStorage.getItem(KEY), 10) || 0; } catch (e) {}
+const g = { phase: 'wait', left: TIME, n: 0, lamp: -1, prev: -1, col: 0, on: 0, gap: 0, t: 0, told: false, flash: [], k: 0, said: false };
+S.ui({
+  title: 'Blitzlampen',
+  desc: 'Rund um dich leuchten Lampen auf. Tipp sie mit der Hand so schnell an, wie du kannst!<br>Du hast 30 Sekunden.' + (record ? ' Dein Rekord: <b>' + record + '</b>' : ''),
+  keysHint: 'Maus = Hand',
+  onStart: () => S.say('Hallo! Gleich leuchten rund um dich Lampen auf. Tipp sie so schnell an, wie du kannst!', ['l-hallo'])
+});
+$('score').style.display = 'none'; // die Anzahl steht gross im Bild
+
+const unit = () => S.H * 0.235, mid = () => ({ x: S.W / 2, y: S.H * 0.47 });
+/* ---------- Koerper aus den Kamerapunkten (Spiegelbild) ---------- */
+// Breite und Hoehe des Kamerabilds haben je nach Handy-Haltung andere Massstaebe: Schulterbreite (etwa 0,72 Rumpflaengen) gleicht das aus
+function bodyPoints(dt) {
+  const p = S.input.pts, b = S.body(p); if (!b || S.keysMode) return null;
+  const k = Math.max(0.5, Math.min(1.8, Math.abs(p[11][0] - p[12][0]) / b.t / 0.72));
+  if (!g.k) g.k = k;
+  if (k > g.k || S.started) g.k += (k - g.k) * Math.min(1, dt * (k > g.k ? 1.5 : 0.15)); // seitlich gedreht wirken die Schultern schmal: nur langsam folgen
+  const out = {};
+  for (const i in p) out[i] = [(b.cx - p[i][0]) / (b.t * g.k), (p[i][1] - b.cy) / b.t];
+  // Handflaeche liegt etwas hinter dem Handgelenk
+  [[13, 15, 'l'], [14, 16, 'r']].forEach(a => { const e = out[a[0]], w = out[a[1]]; if (w) out[a[2]] = e ? [w[0] + (w[0] - e[0]) * 0.28, w[1] + (w[1] - e[1]) * 0.28] : w; });
+  return out;
+}
+let pts = null;
+function hands() {
+  if (S.keysMode) { const m = mid(), u = unit(), h = S.hands[1]; return [[(h.x * S.W - m.x) / u, (h.y * S.H - m.y) / u]]; }
+  return pts ? [pts.l, pts.r].filter(Boolean) : [];
+}
+const dist = (a, b) => Math.sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+function segDist(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0; return dist(p, [a[0] + t * dx, a[1] + t * dy]); }
+// Abstand einer Lampe zu Haenden und Armen: dort, wo die Arme gerade sind, geht keine Lampe an
+function armDist(l) {
+  let d = 9; hands().forEach(h => { d = Math.min(d, dist(l, h)); });
+  if (pts) [[11, 13, 'l'], [12, 14, 'r']].forEach(a => { const s = pts[a[0]], e = pts[a[1]], h = pts[a[2]]; if (s && e) d = Math.min(d, segDist(l, s, e) + 0.2); if (e && h) d = Math.min(d, segDist(l, e, h)); });
+  return d;
+}
+function nextLamp() {
+  const all = LAMPS.map((l, i) => ({ i, d: armDist(l) })).filter(o => o.i !== g.prev);
+  let free = all.filter(o => o.d > NEAR);
+  if (!free.length) free = all.sort((a, b) => b.d - a.d).slice(0, 2);
+  g.lamp = free[Math.floor(Math.random() * free.length)].i; g.prev = g.lamp; g.on = 0;
+  g.col = (g.col + 1 + Math.floor(Math.random() * (COLS.length - 1))) % COLS.length;
+  (window.__log = window.__log || []).push({ lamp: g.lamp, d: armDist(LAMPS[g.lamp]) });
+}
+const at = i => { const m = mid(), u = unit(); return { x: m.x + LAMPS[i][0] * u, y: m.y + LAMPS[i][1] * u }; };
+function step(dt) {
+  g.t += dt; pts = bodyPoints(dt);
+  for (const f of g.flash) f.t += dt; while (g.flash.length && g.flash[0].t > 0.5) g.flash.shift();
+  if (!S.started || S.ended || !S.ready()) return;
+  if (g.phase === 'wait') { g.gap += dt; if (g.gap > 1 && !S.voiceBusy()) { g.phase = 'count'; g.gap = 0; S.say('Drei, zwei, eins, los!', ['l-los'], true); } return; }
+  if (g.phase === 'count') { g.gap += dt; if (g.gap > 1.5 && !S.voiceBusy()) { g.phase = 'play'; g.gap = 0; nextLamp(); S.sfx.tick(88); } return; }
+  if (g.phase === 'end') { g.gap += dt; if (g.gap > 1.6) finish(); return; }
+  g.left -= dt;
+  if (g.left <= 10 && !g.told) { g.told = true; S.say('Noch zehn Sekunden!', ['l-zehn']); }
+  if (g.left <= 0) { g.left = 0; g.phase = 'end'; g.gap = 0; g.lamp = -1; S.sfx.whoosh(); S.say('Die Zeit ist um!', ['l-ende'], true); return; }
+  if (g.lamp < 0) { g.gap -= dt; if (g.gap <= 0) nextLamp(); return; }
+  g.on += dt;
+  const l = LAMPS[g.lamp];
+  if (hands().some(h => dist(h, l) < HIT)) {
+    const p = at(g.lamp), c = COLS[g.col];
+    g.n++; S.sfx.tick(76 + (g.n % 8) * 2); S.burst(p.x, p.y, [c, '#ffffff', '#ffd84a'], 34, 0.55); g.flash.push({ x: p.x, y: p.y, t: 0, c });
+    g.lamp = -1; g.gap = 0.12;
+  } else if (g.on > GIVE_UP) { g.lamp = -1; g.gap = 0.1; } // nicht erreicht: eine andere versuchen
+}
+function finish() {
+  const best = g.n > record, keys = [], old = record;
+  if (best) { record = g.n; try { localStorage.setItem(KEY, String(record)); } catch (e) {} }
+  if (S.hasClip('l-n-' + g.n)) keys.push('l-n-' + g.n);
+  keys.push(best ? 'l-rekord' : 'l-toll');
+  S.sfx.fanfare();
+  S.say((g.n === 1 ? 'Eine Lampe! ' : g.n + ' Lampen! ') + (best ? 'Das ist ein neuer Rekord!' : 'Toll gemacht, du bist richtig schnell!'), keys);
+  S.finish(g.n === 1 ? '1 Lampe!' : g.n + ' Lampen!', best ? 'Neuer Rekord!' + (old ? ' Vorher waren es <b>' + old + '</b>.' : '') : 'Dein Rekord: <b>' + record + '</b>');
+}
+/* ---------- Zeichnen ---------- */
+// Alles Aufwendige wird einmal in kleine Bilder vorgerechnet und danach nur noch kopiert: das schafft auch ein Fernseher-Browser
+const cache = {}; let cacheKey = '';
+function sprite(name, w, h, paint) {
+  const key = S.W + 'x' + S.H; if (key !== cacheKey) { for (const k in cache) delete cache[k]; cacheKey = key; }
+  if (!cache[name]) { const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.ceil(w)); cv.height = Math.max(1, Math.ceil(h)); paint(cv.getContext('2d'), cv.width, cv.height); cache[name] = cv; }
+  return cache[name];
+}
+function glow(c, x, y, r, rgb, a) {
+  const s = sprite('glow' + rgb, 128, 128, k => { const q = k.createRadialGradient(64, 64, 0, 64, 64, 64); q.addColorStop(0, 'rgba(' + rgb + ',1)'); q.addColorStop(0.4, 'rgba(' + rgb + ',.35)'); q.addColorStop(1, 'rgba(' + rgb + ',0)'); k.fillStyle = q; k.fillRect(0, 0, 128, 128); });
+  c.globalAlpha = a; c.drawImage(s, x - r, y - r, r * 2, r * 2); c.globalAlpha = 1;
+}
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)).join(',');
+function lampSprite(col) { // col leer = Lampe aus
+  const R = S.H * 0.052, q = R * 3;
+  return sprite('lamp' + col, q, q, c => {
+    c.translate(q / 2, q / 2);
+    c.fillStyle = '#39456e'; c.fillRect(-R * 0.34, -R * 1.3, R * 0.68, R * 0.5);
+    const b = c.createRadialGradient(-R * 0.35, -R * 0.35, R * 0.1, 0, 0, R);
+    b.addColorStop(0, col ? '#ffffff' : 'rgba(200,220,255,.5)'); b.addColorStop(0.45, col || 'rgba(110,135,200,.35)'); b.addColorStop(1, col || 'rgba(60,80,150,.45)');
+    c.fillStyle = b; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.strokeStyle = col ? '#fff' : 'rgba(170,190,240,.55)'; c.lineWidth = S.H * 0.004; c.stroke();
+  });
+}
+function drawLamp(c, i) {
+  const p = at(i), on = i === g.lamp, col = on ? COLS[g.col] : '', R = S.H * 0.052;
+  const s = lampSprite(col), k = on ? 1.12 + 0.07 * Math.sin(g.t * 14) : 1, q = s.width * k;
+  if (on) { glow(c, p.x, p.y, R * 4, rgbOf(col), 0.8); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = S.H * 0.005; c.beginPath(); c.arc(p.x, p.y, R * (1.25 + (g.on * 1.6 % 1) * 0.7), 0, 7); c.stroke(); }
+  c.drawImage(s, p.x - q / 2, p.y - q / 2, q, q);
+}
+
+/* ---------- Das Kind: Gliederpuppe aus bilder/kind-teile.webp ---------- */
+// Ausschnitt x, y, b, h; Gelenk oben (ax, ay); Laenge bis zum naechsten Gelenk in Bildpunkten; Massstab k in Rumpflaengen je Bildpunkt (nie verzerrt)
+const PARTS = {
+  head: { r: [116, 8, 324, 322], ax: 285, ay: 316, k: 0.0031 },
+  joy: { r: [456, 8, 322, 322], ax: 623, ay: 316, k: 0.0031 },
+  body: { r: [864, 94, 258, 242], ax: 993, ay: 318, k: 0.00364 },
+  arm: { r: [152, 362, 112, 280], ax: 209, ay: 404, len: 204, k: 0.0027 },
+  fore: { r: [424, 362, 74, 176], ax: 461, ay: 392, len: 140, k: 0.0029 },
+  hand: { r: [386, 518, 154, 160], ax: 461, ay: 532, len: 40, k: 0.0029 },
+  leg: { r: [690, 350, 142, 490], ax: 761, ay: 400, len: 430, k: 0.0031 }
+};
+// Aufbau in Rumpflaengen: Huefte = Drehpunkt des Oberkoerpers; Schulter und Hals relativ dazu, Fuesse stehen fest
+const HIP_Y = 0.54, SHOULDER = [0.375, -0.57], NECK = -0.69, FOOT_X = 0.2, SOLE_Y = 1.86, LEG_X = 0.185;
+const REST_HAND = [0.6, 0.92], STRETCH = 1.28;
+const sheet = new Image(); let sheetOk = false; sheet.onload = () => { sheetOk = true; }; sheet.onerror = () => { sheet.onerror = null; sheet.src = 'bilder/kind-teile.png'; }; sheet.src = 'bilder/kind-teile.webp'; // PNG nur fuer alte Browser ohne WebP
+// Teil am Gelenk p ansetzen und um rot drehen, Laenge mit sy anpassen
+function part(c, name, p, rot, flip, sy) {
+  const a = PARTS[name], s1 = a.k * unit(), w = a.r[2] * s1, h = a.r[3] * s1;
+  const s = sprite(name, w, h, (k, W, H) => { k.drawImage(sheet, a.r[0], a.r[1], a.r[2], a.r[3], 0, 0, W, H); });
+  c.save(); c.translate(p[0], p[1]); c.rotate(rot); c.scale(flip ? -1 : 1, sy || 1);
+  c.drawImage(s, -(a.ax - a.r[0]) * s1, -(a.ay - a.r[1]) * s1, w, h); c.restore();
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lenOf = n => PARTS[n].len * PARTS[n].k;
+const L1 = lenOf('arm'), L2 = lenOf('fore'), L3 = lenOf('hand');
+const pose = { l: [-REST_HAND[0], REST_HAND[1]], r: REST_HAND.slice(), bl: 1, br: 1, lean: 0, nod: 0 }, held = { l: 9, r: 9 };
+const look = { blink: 2, joy: 0, tilt: 0, n: 0 };
+const okPt = p => p && isFinite(p[0]) && isFinite(p[1]);
+// Aus der Kamera kommen nur: Ziel je Hand, Neigung von Oberkoerper und Kopf. Alles andere ergibt sich aus den festen Gelenken, darum kann nichts abreissen
+function movePose(dt) {
+  const f = 1 - Math.exp(-dt * 20), slow = 1 - Math.exp(-dt * 8);
+  [['l', -1], ['r', 1]].forEach(a => {
+    const k = a[0]; let to = S.keysMode ? (k === 'r' ? hands()[0] : null) : pts && pts[k];
+    if (okPt(to)) { held[k] = 0; pose['g' + k] = [clamp(to[0], -2, 2), clamp(to[1], -2, 2)]; } else { held[k] += dt; to = null; }
+    // Hand kurz verdeckt: Stellung halten, dann ruhig sinken lassen
+    const goal = held[k] < 0.5 ? pose['g' + k] : [a[1] * REST_HAND[0], REST_HAND[1]], h = pose[k], q = held[k] < 0.5 ? f : slow;
+    let dx = (goal[0] - h[0]) * q, dy = (goal[1] - h[1]) * q; const d = Math.sqrt(dx * dx + dy * dy), max = 14 * dt; if (d > 0 && d > max) { dx *= max / d; dy *= max / d; }
+    h[0] += dx; h[1] += dy; if (!okPt(h)) { h[0] = a[1] * REST_HAND[0]; h[1] = REST_HAND[1]; }
+  });
+  const p = pts || {}, hip = okPt(p[23]) && okPt(p[24]) ? [(p[23][0] + p[24][0]) / 2, (p[23][1] + p[24][1]) / 2] : null;
+  const lean = hip ? clamp(Math.atan2(-hip[0], Math.max(0.6, hip[1])), -0.16, 0.16) : 0, nod = okPt(p[0]) ? clamp(Math.atan2(p[0][0], Math.max(0.35, -p[0][1])) * 0.5, -0.16, 0.16) : 0;
+  pose.lean += (lean - pose.lean) * slow; pose.nod += (nod - pose.nod) * slow;
+  look.blink -= dt; if (look.blink < -0.13) look.blink = 2 + Math.random() * 3;
+  if (g.n !== look.n) { look.n = g.n; look.joy = 0.45; } look.joy = Math.max(0, look.joy - dt);
+  const t = g.lamp >= 0 ? LAMPS[g.lamp][0] * 0.06 : 0; look.tilt += (t - look.tilt) * slow;
+  look.bend = slow;
+}
+// Arm aus zwei festen Knochen von der Schulter zum Ziel; reicht er nicht, wird er nur wenig laenger, sonst bleibt die Hand kurz davor stehen
+function armTo(sh, to, side, k) {
+  let dx = to[0] - sh[0], dy = to[1] - sh[1], d = Math.sqrt(dx * dx + dy * dy) || 0.001; dx /= d; dy /= d;
+  const full = L1 + L2 + L3, s = clamp((d + 0.01) / full, 1, STRETCH), a = L1 * s, b = L2 * s + L3; d = clamp(d, 0.42, a + b - 0.005);
+  const x = (a * a - b * b + d * d) / (2 * d), h = Math.sqrt(Math.max(0, a * a - x * x));
+  // Ellbogen zeigt immer nach aussen/unten; Seitenwechsel weich
+  const want = -dy * side + dx * 0.5 > 0 ? 1 : -1; pose['b' + k] += (want - pose['b' + k]) * (look.bend || 1); const n = h * pose['b' + k];
+  const el = [sh[0] + dx * x - dy * n, sh[1] + dy * x + dx * n], pa = [sh[0] + dx * d, sh[1] + dy * d];
+  const ex = pa[0] - el[0], ey = pa[1] - el[1], el2 = Math.sqrt(ex * ex + ey * ey) || 0.001, w = Math.max(0.1, el2 - L3);
+  return { el, wr: [el[0] + ex / el2 * w, el[1] + ey / el2 * w], r1: Math.atan2(-(el[0] - sh[0]), el[1] - sh[1]), r2: Math.atan2(-ex, ey), s1: dist(sh, el) / L1, s2: w / L2 };
+}
+function drawChild(c) {
+  const m = mid(), u = unit(), X = p => [m.x + p[0] * u, m.y + p[1] * u];
+  if (!sheetOk) { hands().forEach(h => { const p = X(h); glow(c, p[0], p[1], u * 0.3, '255,224,184', 1); }); return; }
+  const breath = Math.sin(g.t * 2.2) * 0.006, joy = look.joy > 0 ? Math.sin(look.joy / 0.45 * Math.PI) : 0;
+  // Die Fuesse stehen fest, nur die Huefte federt und schwingt leicht mit
+  const hip = [pose.lean * 0.35, HIP_Y - joy * 0.035], rot = pose.lean, cs = Math.cos(rot), sn = Math.sin(rot);
+  const on = (x, y) => [hip[0] + x * cs - y * sn, hip[1] + x * sn + y * cs]; // Punkt am Oberkoerper
+  const sole = X([0, SOLE_Y]), shade = sprite('shadow', 128, 32, k => { k.scale(1, 0.25); const r = k.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = r; k.fillRect(0, 0, 128, 128); });
+  c.drawImage(shade, sole[0] - u * 0.62, sole[1] - u * 0.13, u * 1.24, u * 0.2);
+  [-1, 1].forEach(side => { const a = on(side * LEG_X, 0), b = [side * FOOT_X, SOLE_Y]; part(c, 'leg', X(a), Math.atan2(a[0] - b[0], b[1] - a[1]), side > 0, dist(a, b) / lenOf('leg')); });
+  part(c, 'body', X(hip), rot, false, 1 + breath);
+  [['l', -1], ['r', 1]].forEach(a => {
+    const sh = on(a[1] * SHOULDER[0], SHOULDER[1] - breath), q = armTo(sh, pose[a[0]], a[1], a[0]), fl = a[1] < 0;
+    part(c, 'fore', X(q.el), q.r2, fl, q.s2); part(c, 'hand', X(q.wr), q.r2, fl, 1); part(c, 'arm', X(sh), q.r1, fl, q.s1);
+  });
+  part(c, look.joy > 0 || look.blink < 0 ? 'joy' : 'head', X(on(0, NECK - breath)), rot * 0.5 + pose.nod + look.tilt, false, 1);
+}
+function panel(c, x, label, val, col) {
+  const H = S.H, w = H * 0.25, h = H * 0.2, y = H * 0.2;
+  c.fillStyle = 'rgba(255,255,255,.1)'; S.rrect(x - w / 2, y, w, h, H * 0.03); c.fill(); c.strokeStyle = 'rgba(255,255,255,.2)'; c.lineWidth = 2; c.stroke();
+  S.text(label, x, y + h * 0.2, H * 0.034, 'rgba(255,255,255,.8)'); S.text(String(val), x, y + h * 0.64, H * 0.12, col);
+}
+const floor = []; for (let i = 0; i < 40; i++) floor.push([Math.random(), Math.random(), Math.random() * 6]);
+function draw(dt) {
+  const c = S.ctx, W = S.W, H = S.H, m = mid();
+  c.drawImage(sprite('bg', W, H, k => {
+    const bg = k.createRadialGradient(m.x, m.y, H * 0.1, m.x, m.y, Math.max(W, H) * 0.65); bg.addColorStop(0, '#2c3f86'); bg.addColorStop(0.55, '#18224f'); bg.addColorStop(1, '#0a0f2a'); k.fillStyle = bg; k.fillRect(0, 0, W, H);
+    k.strokeStyle = 'rgba(160,185,255,.14)'; k.lineWidth = H * 0.004; k.beginPath(); LAMPS.forEach((l, i) => { const p = at(i); if (i) k.lineTo(p.x, p.y); else k.moveTo(p.x, p.y); }); k.closePath(); k.stroke();
+  }), 0, 0);
+  c.fillStyle = '#9fb8ff'; for (const f of floor) { c.globalAlpha = 0.25 + 0.2 * Math.sin(g.t + f[2]); const s = H * 0.004 + f[2] * H * 0.0008; c.fillRect(f[0] * W, f[1] * H, s, s); }
+  c.globalAlpha = 1;
+  movePose(dt);
+  drawChild(c);
+  LAMPS.forEach((l, i) => { if (i !== g.lamp) drawLamp(c, i); }); if (g.lamp >= 0) drawLamp(c, g.lamp);
+  for (const f of g.flash) { const k = f.t / 0.5; c.globalAlpha = 1 - k; c.strokeStyle = f.c; c.lineWidth = H * 0.012 * (1 - k) + 1; c.beginPath(); c.arc(f.x, f.y, H * (0.05 + k * 0.12), 0, 7); c.stroke(); } c.globalAlpha = 1;
+  S.drawParts(dt);
+  const low = g.left <= 10 && g.phase === 'play';
+  const px = Math.max(H * 0.15, W * 0.13);
+  panel(c, px, 'Sekunden', Math.ceil(g.left), low ? '#ff8a5c' : '#ffffff');
+  panel(c, W - px, 'Lampen', g.n, '#ffd84a');
+  S.text('Rekord ' + Math.max(record, g.n), W - px, H * 0.435, H * 0.036, 'rgba(255,255,255,.75)');
+  // Zeitbalken
+  const bw = W * 0.5, f = g.left / TIME; c.fillStyle = 'rgba(255,255,255,.16)'; S.rrect(W / 2 - bw / 2, H * 0.945, bw, H * 0.02, H * 0.01); c.fill();
+  if (f > 0.03) { c.fillStyle = low ? '#ff8a5c' : '#6ddc8b'; S.rrect(W / 2 - bw / 2, H * 0.945, bw * f, H * 0.02, H * 0.01); c.fill(); }
+}
+S.loop(step, draw);
+})();
+</script>
+</body>
+</html>

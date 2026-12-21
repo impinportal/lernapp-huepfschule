@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sternenfänger – Rechnen mit Sternschnuppen</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="zahlen/stil.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <button id="bBack" class="alt">&#8592; Spiele</button>
+  <span class="pill" id="planet">Planet 1</span>
+  <span class="grow"></span>
+  <span class="pill" id="conn">Nicht verbunden</span>
+</div>
+<div id="banner"></div>
+<div id="bubble"></div>
+<canvas id="mini" width="120" height="150"></canvas>
+<div id="start"><div class="card">
+  <h1>Sternenfänger</h1>
+  <p style="margin:6px 0">Sternschnuppen mit Zahlen fallen vom Himmel.<br>Lehn dich zur richtigen Zahl und fang sie mit deiner Rakete!</p>
+  <div id="pairBox">
+    <div id="qr"></div>
+    <div id="scanHint" style="font-size:15px">Mit der Handy-Kamera scannen oder Code eingeben</div>
+    <div id="code">&middot;&middot;&middot;&middot;</div>
+  </div>
+  <div id="pairInfo" style="font-size:15px">Verbinde …</div>
+  <div class="row"><button id="bGo">Zahlen bis 10</button><button id="bGo20">Zahlen bis 20</button><button id="bKeys" class="alt">Mit Fernbedienung</button></div>
+</div></div>
+<div id="finish" style="display:none"><div class="card">
+  <h1>Ziel erreicht!</h1>
+  <p id="fText" style="font-size:24px;margin:10px 0"></p>
+  <div class="row"><button id="bAgain">Nochmal spielen</button><button id="bFinBack" class="alt">Zur&uuml;ck zu den Spielen</button></div>
+  <div style="font-size:16px;margin-top:12px;opacity:.75">Mit dem Handy: zur Seite lehnen = ausw&auml;hlen, beide Arme hoch halten = best&auml;tigen</div>
+</div></div>
+<div id="err"></div>
+<script>
+window.onerror = function (m, src) { if ((src && src.indexOf('peerjs') >= 0) || m === 'Script error.') return true; var e = document.getElementById('err'); e.style.display = 'block'; e.textContent = 'Fehler: ' + m; };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/paho-mqtt@1.1.0/paho-mqtt-min.js" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous"></script>
+<script src="saetze.js"></script>
+<script src="zahlen/ton.js"></script>
+<script src="zahlen/eingabe.js"></script>
+<script src="kopplung.js"></script>
+<script src="zahlen/logik.js"></script>
+<script src="zahlen/zeichnen.js"></script>
+</body>
+</html>
